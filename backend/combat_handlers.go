@@ -22,7 +22,7 @@ func encounterIDFromRequest(r *http.Request) (int, error) {
 	return req.EncounterID, nil
 }
 
-func apiStartCombatHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiStartCombatHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	encounterID, err := encounterIDFromRequest(r)
 	if err != nil {
@@ -30,11 +30,11 @@ func apiStartCombatHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Starting the fight is the DM's call; players can only end their turn.
-	if !requireEncounterOwner(w, r, encounterID) {
+	if !srv.requireEncounterOwner(w, r, encounterID) {
 		return
 	}
 
-	activeCharacterID, err := encounterCharacterDAO.StartCombat(encounterID)
+	activeCharacterID, err := srv.encounterCharacterDAO.StartCombat(encounterID)
 	if err != nil {
 		if errors.Is(err, dao.ErrNoCombatants) {
 			writeJSONError(w, http.StatusBadRequest, "Encounter has no characters")
@@ -44,12 +44,12 @@ func apiStartCombatHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	logCombatEvent(dao.EncounterLedgerInsert{EncounterID: encounterID, ActorID: activeCharacterID, ActionType: "turn"})
+	srv.logCombatEvent(dao.EncounterLedgerInsert{EncounterID: encounterID, ActorID: activeCharacterID, ActionType: "turn"})
 	events.publish(encounterID, "combat")
 	json.NewEncoder(w).Encode(map[string]any{"status": "success", "active_character_id": activeCharacterID})
 }
 
-func apiSetActiveHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiSetActiveHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	var req struct {
 		EncounterID int `json:"encounter_id"`
@@ -64,11 +64,11 @@ func apiSetActiveHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Handing the turn to an arbitrary creature is a DM override.
-	if !requireEncounterOwner(w, r, req.EncounterID) {
+	if !srv.requireEncounterOwner(w, r, req.EncounterID) {
 		return
 	}
 
-	if err := encounterCharacterDAO.SetActiveCharacter(req.EncounterID, req.CharacterID); err != nil {
+	if err := srv.encounterCharacterDAO.SetActiveCharacter(req.EncounterID, req.CharacterID); err != nil {
 		if errors.Is(err, dao.ErrNotInEncounter) {
 			writeJSONError(w, http.StatusNotFound, "Character not in encounter")
 			return
@@ -85,7 +85,7 @@ func apiSetActiveHandler(w http.ResponseWriter, r *http.Request) {
 // round. Access mirrors the other combat endpoints; a change publishes a "combat"
 // event so every viewer live-refreshes. The turn-advance logic clears the flag on
 // its own when a creature's turn begins, so this only covers the manual toggle.
-func apiSetReactionHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiSetReactionHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	var req struct {
 		EncounterID  int  `json:"encounter_id"`
@@ -100,11 +100,11 @@ func apiSetReactionHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "Invalid encounter or character id")
 		return
 	}
-	if !requireEncounterAccess(w, r, req.EncounterID) {
+	if !srv.requireEncounterAccess(w, r, req.EncounterID) {
 		return
 	}
 
-	if err := encounterCharacterDAO.SetReactionUsed(req.EncounterID, req.CharacterID, req.ReactionUsed); err != nil {
+	if err := srv.encounterCharacterDAO.SetReactionUsed(req.EncounterID, req.CharacterID, req.ReactionUsed); err != nil {
 		if errors.Is(err, dao.ErrNotInEncounter) {
 			writeJSONError(w, http.StatusNotFound, "Character not in encounter")
 			return
@@ -116,7 +116,7 @@ func apiSetReactionHandler(w http.ResponseWriter, r *http.Request) {
 	// Only spending a reaction is worth a log line; restoring it (a correction)
 	// is not an in-fiction event.
 	if req.ReactionUsed {
-		logCombatEvent(dao.EncounterLedgerInsert{EncounterID: req.EncounterID, ActorID: req.CharacterID, ActionType: "reaction"})
+		srv.logCombatEvent(dao.EncounterLedgerInsert{EncounterID: req.EncounterID, ActorID: req.CharacterID, ActionType: "reaction"})
 	}
 	events.publish(req.EncounterID, "combat")
 	json.NewEncoder(w).Encode(map[string]any{"status": "success", "reaction_used": req.ReactionUsed})
@@ -126,7 +126,7 @@ func apiSetReactionHandler(w http.ResponseWriter, r *http.Request) {
 // arrives in) or reveals it now. Hidden combatants are invisible to players and
 // skip their turns. DM only.
 // POST /encounters/combat/visibility { encounter_id, character_id, hidden, reveal_round }
-func apiSetVisibilityHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiSetVisibilityHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	var req struct {
 		EncounterID int `json:"encounter_id"`
@@ -146,11 +146,11 @@ func apiSetVisibilityHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if !requireEncounterOwner(w, r, req.EncounterID) {
+	if !srv.requireEncounterOwner(w, r, req.EncounterID) {
 		return
 	}
 
-	if err := encounterCharacterDAO.SetVisibility(req.EncounterID, req.CharacterID, staging); err != nil {
+	if err := srv.encounterCharacterDAO.SetVisibility(req.EncounterID, req.CharacterID, staging); err != nil {
 		if errors.Is(err, dao.ErrNotInEncounter) {
 			writeJSONError(w, http.StatusNotFound, "Character is not a hidden combatant in this encounter")
 			return
@@ -163,7 +163,7 @@ func apiSetVisibilityHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"status": "success", "hidden": staging.Hidden, "reveal_round": staging.RevealRound})
 }
 
-func apiResetCombatHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiResetCombatHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	encounterID, err := encounterIDFromRequest(r)
 	if err != nil {
@@ -171,11 +171,11 @@ func apiResetCombatHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Ending the fight is the DM's call.
-	if !requireEncounterOwner(w, r, encounterID) {
+	if !srv.requireEncounterOwner(w, r, encounterID) {
 		return
 	}
 
-	if err := encounterCharacterDAO.ResetCombat(encounterID); err != nil {
+	if err := srv.encounterCharacterDAO.ResetCombat(encounterID); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to reset combat")
 		return
 	}
@@ -184,18 +184,18 @@ func apiResetCombatHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
 }
 
-func apiNextTurnHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiNextTurnHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	encounterID, err := encounterIDFromRequest(r)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
 		return
 	}
-	if !requireEncounterAccess(w, r, encounterID) {
+	if !srv.requireEncounterAccess(w, r, encounterID) {
 		return
 	}
 
-	activeCharacterID, err := encounterCharacterDAO.AdvanceTurn(encounterID)
+	activeCharacterID, err := srv.encounterCharacterDAO.AdvanceTurn(encounterID)
 	if err != nil {
 		if errors.Is(err, dao.ErrNoCombatants) {
 			writeJSONError(w, http.StatusBadRequest, "Encounter has no characters")
@@ -205,7 +205,7 @@ func apiNextTurnHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	logCombatEvent(dao.EncounterLedgerInsert{EncounterID: encounterID, ActorID: activeCharacterID, ActionType: "turn"})
+	srv.logCombatEvent(dao.EncounterLedgerInsert{EncounterID: encounterID, ActorID: activeCharacterID, ActionType: "turn"})
 	events.publish(encounterID, "combat")
 	json.NewEncoder(w).Encode(map[string]any{"status": "success", "active_character_id": activeCharacterID})
 }
@@ -213,17 +213,17 @@ func apiNextTurnHandler(w http.ResponseWriter, r *http.Request) {
 // apiCombatStateHandler returns the encounter-level combat state that isn't
 // carried on the character rows — currently the round (0 = not started).
 // GET /encounters/combat/state?encounter_id=N
-func apiCombatStateHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiCombatStateHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	encounterID, err := strconv.Atoi(r.URL.Query().Get("encounter_id"))
 	if err != nil || encounterID <= 0 {
 		writeJSONError(w, http.StatusBadRequest, "Invalid encounter id")
 		return
 	}
-	if !requireEncounterAccess(w, r, encounterID) {
+	if !srv.requireEncounterAccess(w, r, encounterID) {
 		return
 	}
-	round, err := encounterCharacterDAO.GetRound(encounterID)
+	round, err := srv.encounterCharacterDAO.GetRound(encounterID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to load combat state")
 		return
@@ -234,7 +234,7 @@ func apiCombatStateHandler(w http.ResponseWriter, r *http.Request) {
 // apiRollNpcInitiativeHandler rolls initiative for every NPC in the encounter
 // (d20 + DEX modifier from its template), so the DM only types the players'
 // rolls. POST /encounters/combat/roll-npc-initiative { encounter_id }
-func apiRollNpcInitiativeHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiRollNpcInitiativeHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	encounterID, err := encounterIDFromRequest(r)
 	if err != nil {
@@ -242,10 +242,10 @@ func apiRollNpcInitiativeHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// NPC initiative is the DM's roll.
-	if !requireEncounterOwner(w, r, encounterID) {
+	if !srv.requireEncounterOwner(w, r, encounterID) {
 		return
 	}
-	rolled, err := encounterCharacterDAO.RollNpcInitiative(encounterID)
+	rolled, err := srv.encounterCharacterDAO.RollNpcInitiative(encounterID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to roll initiative")
 		return
@@ -258,7 +258,7 @@ func apiRollNpcInitiativeHandler(w http.ResponseWriter, r *http.Request) {
 // POST /encounters/combat/death-saves { encounter_id, character_id, successes, failures }
 // Reaching three successes logs "stable", three failures logs "dead". The
 // counters reset on their own once the character is healed above 0 HP.
-func apiSetDeathSavesHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiSetDeathSavesHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	var req struct {
 		EncounterID int `json:"encounter_id"`
@@ -278,10 +278,10 @@ func apiSetDeathSavesHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "Death saves must be between 0 and 3")
 		return
 	}
-	if !requireEncounterAccess(w, r, req.EncounterID) {
+	if !srv.requireEncounterAccess(w, r, req.EncounterID) {
 		return
 	}
-	prev, err := encounterCharacterDAO.GetByEncounterAndCharacter(req.EncounterID, req.CharacterID)
+	prev, err := srv.encounterCharacterDAO.GetByEncounterAndCharacter(req.EncounterID, req.CharacterID)
 	if err != nil {
 		if errors.Is(err, dao.ErrNotFound) {
 			writeJSONError(w, http.StatusNotFound, "Character not in encounter")
@@ -290,7 +290,7 @@ func apiSetDeathSavesHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to load death saves")
 		return
 	}
-	if err := encounterCharacterDAO.SetDeathSaves(req.EncounterID, req.CharacterID, req.Successes, req.Failures); err != nil {
+	if err := srv.encounterCharacterDAO.SetDeathSaves(req.EncounterID, req.CharacterID, req.Successes, req.Failures); err != nil {
 		if errors.Is(err, dao.ErrNotInEncounter) {
 			writeJSONError(w, http.StatusNotFound, "Character not in encounter")
 			return
@@ -301,9 +301,9 @@ func apiSetDeathSavesHandler(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case req.Failures == 3 && prev.DeathSaveFailures < 3:
-		logCombatEvent(dao.EncounterLedgerInsert{EncounterID: req.EncounterID, ActorID: req.CharacterID, ActionType: "dead"})
+		srv.logCombatEvent(dao.EncounterLedgerInsert{EncounterID: req.EncounterID, ActorID: req.CharacterID, ActionType: "dead"})
 	case req.Successes == 3 && prev.DeathSaveSuccesses < 3:
-		logCombatEvent(dao.EncounterLedgerInsert{EncounterID: req.EncounterID, ActorID: req.CharacterID, ActionType: "stable"})
+		srv.logCombatEvent(dao.EncounterLedgerInsert{EncounterID: req.EncounterID, ActorID: req.CharacterID, ActionType: "stable"})
 	}
 	events.publish(req.EncounterID, "combat")
 	json.NewEncoder(w).Encode(map[string]any{"status": "success"})

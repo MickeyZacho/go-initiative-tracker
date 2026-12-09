@@ -16,14 +16,14 @@ type friendActionRequest struct {
 }
 
 // apiFriendsHandler returns the caller's accepted friends.
-func apiFriendsHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiFriendsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	discordID := getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
 		return
 	}
-	friends, err := friendshipDAO.ListFriends(discordID)
+	friends, err := srv.friendshipDAO.ListFriends(discordID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to load friends")
 		return
@@ -36,19 +36,19 @@ func apiFriendsHandler(w http.ResponseWriter, r *http.Request) {
 
 // apiFriendRequestsHandler returns the caller's pending incoming and outgoing
 // friend requests.
-func apiFriendRequestsHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiFriendRequestsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	discordID := getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
 		return
 	}
-	incoming, err := friendshipDAO.ListIncoming(discordID)
+	incoming, err := srv.friendshipDAO.ListIncoming(discordID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to load requests")
 		return
 	}
-	outgoing, err := friendshipDAO.ListOutgoing(discordID)
+	outgoing, err := srv.friendshipDAO.ListOutgoing(discordID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to load requests")
 		return
@@ -68,7 +68,7 @@ func apiFriendRequestsHandler(w http.ResponseWriter, r *http.Request) {
 
 // apiSendFriendRequestHandler sends a friend request by Discord username. The
 // target must have logged into this app at least once (exist in users).
-func apiSendFriendRequestHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiSendFriendRequestHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	discordID := getDiscordIDFromRequest(r)
 	if discordID == "" {
@@ -87,7 +87,7 @@ func apiSendFriendRequestHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "Username is required")
 		return
 	}
-	target, err := userDAO.GetUserByUsername(username)
+	target, err := srv.userDAO.GetUserByUsername(username)
 	if err != nil {
 		if errors.Is(err, dao.ErrNotFound) {
 			writeJSONError(w, http.StatusNotFound, "No user with that username has signed in to this app")
@@ -100,7 +100,7 @@ func apiSendFriendRequestHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "You cannot friend yourself")
 		return
 	}
-	if err := friendshipDAO.SendRequest(discordID, target.DiscordID); err != nil {
+	if err := srv.friendshipDAO.SendRequest(discordID, target.DiscordID); err != nil {
 		if errors.Is(err, dao.ErrFriendshipExists) {
 			writeJSONError(w, http.StatusConflict, "You are already friends or have a pending request with this user")
 			return
@@ -112,7 +112,7 @@ func apiSendFriendRequestHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // apiAcceptFriendHandler accepts a pending incoming request from the given user.
-func apiAcceptFriendHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiAcceptFriendHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	discordID := getDiscordIDFromRequest(r)
 	if discordID == "" {
@@ -124,7 +124,7 @@ func apiAcceptFriendHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
 		return
 	}
-	accepted, err := friendshipDAO.Accept(discordID, req.DiscordID)
+	accepted, err := srv.friendshipDAO.Accept(discordID, req.DiscordID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to accept request")
 		return
@@ -138,7 +138,7 @@ func apiAcceptFriendHandler(w http.ResponseWriter, r *http.Request) {
 
 // apiRemoveFriendHandler removes a friendship or request in either direction. It
 // backs decline (incoming), cancel (outgoing), and unfriend.
-func apiRemoveFriendHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiRemoveFriendHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	discordID := getDiscordIDFromRequest(r)
 	if discordID == "" {
@@ -150,7 +150,7 @@ func apiRemoveFriendHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
 		return
 	}
-	if _, err := friendshipDAO.Remove(discordID, req.DiscordID); err != nil {
+	if _, err := srv.friendshipDAO.Remove(discordID, req.DiscordID); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to remove friend")
 		return
 	}
@@ -159,17 +159,17 @@ func apiRemoveFriendHandler(w http.ResponseWriter, r *http.Request) {
 
 // apiEncounterMembersHandler lists the shared-edit members of an encounter.
 // Owner-only, since it exposes who the encounter is shared with.
-func apiEncounterMembersHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiEncounterMembersHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	encounterID, err := strconv.Atoi(r.URL.Query().Get("encounter_id"))
 	if err != nil || encounterID <= 0 {
 		writeJSONError(w, http.StatusBadRequest, "Invalid encounter id")
 		return
 	}
-	if !requireEncounterOwner(w, r, encounterID) {
+	if !srv.requireEncounterOwner(w, r, encounterID) {
 		return
 	}
-	members, err := encounterDAO.ListMembers(encounterID)
+	members, err := srv.encounterDAO.ListMembers(encounterID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to load members")
 		return
@@ -182,7 +182,7 @@ func apiEncounterMembersHandler(w http.ResponseWriter, r *http.Request) {
 
 // apiAddEncounterMemberHandler shares an encounter with a friend, granting them
 // shared-edit access. Owner-only, and the target must be an accepted friend.
-func apiAddEncounterMemberHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiAddEncounterMemberHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	var req struct {
 		EncounterID int    `json:"encounter_id"`
@@ -201,12 +201,12 @@ func apiAddEncounterMemberHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
 		return
 	}
-	if !requireEncounterOwner(w, r, req.EncounterID) {
+	if !srv.requireEncounterOwner(w, r, req.EncounterID) {
 		return
 	}
 	// Only accepted friends can be added, so an encounter can't be shared with an
 	// arbitrary Discord id.
-	friends, err := friendshipDAO.AreFriends(discordID, req.UserID)
+	friends, err := srv.friendshipDAO.AreFriends(discordID, req.UserID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to verify friendship")
 		return
@@ -215,7 +215,7 @@ func apiAddEncounterMemberHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusForbidden, "You can only share encounters with your friends")
 		return
 	}
-	if err := encounterDAO.AddMember(req.EncounterID, req.UserID); err != nil {
+	if err := srv.encounterDAO.AddMember(req.EncounterID, req.UserID); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to add member")
 		return
 	}
@@ -224,7 +224,7 @@ func apiAddEncounterMemberHandler(w http.ResponseWriter, r *http.Request) {
 
 // apiRemoveEncounterMemberHandler revokes a member's shared-edit access.
 // Owner-only.
-func apiRemoveEncounterMemberHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiRemoveEncounterMemberHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	var req struct {
 		EncounterID int    `json:"encounter_id"`
@@ -238,10 +238,10 @@ func apiRemoveEncounterMemberHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "encounter_id and user_id are required")
 		return
 	}
-	if !requireEncounterOwner(w, r, req.EncounterID) {
+	if !srv.requireEncounterOwner(w, r, req.EncounterID) {
 		return
 	}
-	if err := encounterDAO.RemoveMember(req.EncounterID, req.UserID); err != nil {
+	if err := srv.encounterDAO.RemoveMember(req.EncounterID, req.UserID); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to remove member")
 		return
 	}

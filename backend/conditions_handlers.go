@@ -11,7 +11,7 @@ import (
 // apiAddConditionHandler applies a status condition to a character in an
 // encounter. Access mirrors the combat endpoints (requireEncounterAccess), and
 // a successful change publishes a "combat" event so every viewer live-refreshes.
-func apiAddConditionHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiAddConditionHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	var req struct {
 		EncounterID    int    `json:"encounter_id"`
@@ -52,11 +52,11 @@ func apiAddConditionHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if !requireEncounterAccess(w, r, req.EncounterID) {
+	if !srv.requireEncounterAccess(w, r, req.EncounterID) {
 		return
 	}
 
-	if err := encounterConditionDAO.Add(dao.Condition{
+	if err := srv.encounterConditionDAO.Add(dao.Condition{
 		EncounterID:    req.EncounterID,
 		CharacterID:    req.CharacterID,
 		Condition:      req.Condition,
@@ -75,7 +75,7 @@ func apiAddConditionHandler(w http.ResponseWriter, r *http.Request) {
 	if req.Level != nil {
 		conditionDesc = fmt.Sprintf("%s %d", req.Condition, *req.Level)
 	}
-	logCombatEvent(dao.EncounterLedgerInsert{
+	srv.logCombatEvent(dao.EncounterLedgerInsert{
 		EncounterID: req.EncounterID,
 		ActorID:     req.CharacterID,
 		ActionType:  "condition",
@@ -87,7 +87,7 @@ func apiAddConditionHandler(w http.ResponseWriter, r *http.Request) {
 
 // apiRemoveConditionHandler clears a single condition by id, scoped to its
 // encounter so a stale id cannot delete a condition from another fight.
-func apiRemoveConditionHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiRemoveConditionHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	var req struct {
 		EncounterID int `json:"encounter_id"`
@@ -101,11 +101,11 @@ func apiRemoveConditionHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "Invalid encounter or condition id")
 		return
 	}
-	if !requireEncounterAccess(w, r, req.EncounterID) {
+	if !srv.requireEncounterAccess(w, r, req.EncounterID) {
 		return
 	}
 
-	removed, err := encounterConditionDAO.Remove(req.ConditionID, req.EncounterID)
+	removed, err := srv.encounterConditionDAO.Remove(req.ConditionID, req.EncounterID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to remove condition")
 		return
@@ -122,7 +122,7 @@ func apiRemoveConditionHandler(w http.ResponseWriter, r *http.Request) {
 // apiConditionCatalogHandler returns the canonical set of conditions — name plus
 // level metadata — so the frontend can populate its picker, and know to prompt
 // for a level on Exhaustion, without hardcoding the list.
-func apiConditionCatalogHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiConditionCatalogHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(dao.ConditionCatalog())
 }
