@@ -240,13 +240,14 @@ func TestApiEncounterEventsHandlerReplaysAfterReconnect(t *testing.T) {
 	events.publish(5151, "combat")
 	events.publish(5151, "character")
 
-	srv := httptest.NewServer(http.HandlerFunc(apiEncounterEventsHandler))
-	defer srv.Close()
+	app := newTestServer(t)
+	ts := httptest.NewServer(http.HandlerFunc(app.apiEncounterEventsHandler))
+	defer ts.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/encounters/events?encounter_id=5151", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/encounters/events?encounter_id=5151", nil)
 	if err != nil {
 		t.Fatalf("failed to build request: %v", err)
 	}
