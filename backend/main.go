@@ -8,6 +8,7 @@ import (
 	"go-initiative-tracker/dao"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -31,6 +32,11 @@ var userDAO dao.UserDAO
 var frontendURL string
 var allowedOrigins map[string]bool
 
+// allowLoopbackOrigins is derived from FRONTEND_URL at startup. A loopback
+// frontend means development, where the Vite server may land on any free port;
+// a real frontend URL means only that exact origin is trusted.
+var allowLoopbackOrigins bool
+
 func isAllowedOrigin(origin string) bool {
 	origin = strings.TrimSpace(strings.TrimRight(origin, "/"))
 	if origin == "" {
@@ -39,10 +45,31 @@ func isAllowedOrigin(origin string) bool {
 	if allowedOrigins[origin] {
 		return true
 	}
-	if strings.HasPrefix(origin, "http://localhost:") ||
-		strings.HasPrefix(origin, "http://127.0.0.1:") ||
-		strings.HasPrefix(origin, "https://localhost:") ||
-		strings.HasPrefix(origin, "https://127.0.0.1:") {
+	return allowLoopbackOrigins && isLoopbackOrigin(origin)
+}
+
+// isLoopbackOrigin matches http(s) origins on localhost/127.0.0.1 with any port,
+// so a dev Vite instance that fell back to 5174 still reaches the API.
+func isLoopbackOrigin(origin string) bool {
+	for _, prefix := range []string{
+		"http://localhost:", "http://127.0.0.1:",
+		"https://localhost:", "https://127.0.0.1:",
+	} {
+		if strings.HasPrefix(origin, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// isLoopbackURL reports whether rawURL points at this machine.
+func isLoopbackURL(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	switch u.Hostname() {
+	case "localhost", "127.0.0.1", "::1":
 		return true
 	}
 	return false
@@ -137,13 +164,8 @@ func main() {
 	frontendURL = strings.TrimRight(frontendURL, "/")
 	secureCookies = os.Getenv("SECURE_COOKIES") == "true"
 	initSessionSecret()
-	allowedOrigins = map[string]bool{
-		frontendURL:             true,
-		"http://localhost:5173": true,
-		"http://127.0.0.1:5173": true,
-		"http://localhost:4173": true,
-		"http://127.0.0.1:4173": true,
-	}
+	allowedOrigins = map[string]bool{frontendURL: true}
+	allowLoopbackOrigins = isLoopbackURL(frontendURL)
 	discordRedirectURL := os.Getenv("DISCORD_REDIRECT_URL")
 	if discordRedirectURL == "" {
 		discordRedirectURL = "http://localhost:8080/auth/discord/callback"
