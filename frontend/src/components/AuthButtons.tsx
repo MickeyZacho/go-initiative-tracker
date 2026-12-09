@@ -8,7 +8,7 @@ import {
 	MenuItem,
 	Typography,
 } from "@mui/material";
-import { apiGet } from "../lib/http";
+import { apiGet, apiPost } from "../lib/http";
 
 const AuthButtons: React.FC = () => {
 	const [username, setUsername] = React.useState<string>("");
@@ -16,6 +16,17 @@ const AuthButtons: React.FC = () => {
 	const [discordID, setDiscordID] = React.useState<string>("");
 	const [avatar, setAvatar] = React.useState<string>("");
 	const [menuAnchor, setMenuAnchor] = React.useState<HTMLElement | null>(null);
+
+	// Logout is a POST: the backend rejects GET so a third-party page cannot
+	// sign the user out. Reload afterwards so every view drops the old identity.
+	const handleLogout = async () => {
+		setMenuAnchor(null);
+		try {
+			await apiPost("/logout");
+		} finally {
+			window.location.href = "/";
+		}
+	};
 
 	React.useEffect(() => {
 		let mounted = true;
@@ -125,9 +136,7 @@ const AuthButtons: React.FC = () => {
 					</MenuItem>
 				)}
 				<MenuItem
-					onClick={() => {
-						window.location.href = "/api/logout";
-					}}
+					onClick={() => void handleLogout()}
 					sx={{ color: "error.main" }}
 				>
 					Log out
@@ -138,9 +147,7 @@ const AuthButtons: React.FC = () => {
 				size="small"
 				color="error"
 				variant="outlined"
-				onClick={() => {
-					window.location.href = "/api/logout";
-				}}
+				onClick={() => void handleLogout()}
 				sx={{
 					position: "absolute",
 					left: "100%",

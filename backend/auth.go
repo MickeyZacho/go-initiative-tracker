@@ -147,7 +147,15 @@ func discordCallbackHandler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, frontendURL, http.StatusSeeOther)
 }
 
+// logoutHandler clears the identity cookies. It is POST-only so that a
+// third-party page cannot sign a user out with a cross-site `GET /logout`
+// (image/link). SameSite=Lax would block the cookie-bearing *request* but not a
+// top-level navigation, so the method is the protection here.
 func logoutHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
+		return
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     "discord_user",
 		Value:    "",
@@ -175,5 +183,6 @@ func logoutHandler(w http.ResponseWriter, r *http.Request) {
 		Secure:   secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, frontendURL, http.StatusSeeOther)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
 }
