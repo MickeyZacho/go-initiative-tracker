@@ -55,7 +55,7 @@ func (dao *encounterDAOImpl) GetAllEncounters() ([]Encounter, error) {
 		}
 		encounters = append(encounters, e)
 	}
-	return encounters, nil
+	return encounters, rows.Err()
 }
 
 func (dao *encounterDAOImpl) GetUnownedEncounters() ([]Encounter, error) {
@@ -74,7 +74,7 @@ func (dao *encounterDAOImpl) GetUnownedEncounters() ([]Encounter, error) {
 		}
 		encounters = append(encounters, e)
 	}
-	return encounters, nil
+	return encounters, rows.Err()
 }
 
 func (dao *encounterDAOImpl) CreateEncounter(encounter Encounter) (int, error) {
@@ -135,7 +135,7 @@ func (dao *encounterDAOImpl) GetEncountersByOwnerDiscordID(discordID string) ([]
 		}
 		encounters = append(encounters, e)
 	}
-	return encounters, nil
+	return encounters, rows.Err()
 }
 
 // GetAccessibleEncounters returns the union of encounters owned by discordID and

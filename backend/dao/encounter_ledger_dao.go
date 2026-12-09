@@ -80,7 +80,7 @@ func (dao *encounterLedgerDAOImpl) ListByEncounterID(encounterID int, limit int)
 		}
 		entries = append(entries, entry)
 	}
-	return entries, nil
+	return entries, rows.Err()
 }
 
 func (dao *encounterLedgerDAOImpl) Create(entry EncounterLedgerInsert) (EncounterLedgerEntry, error) {
