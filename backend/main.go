@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -16,63 +15,7 @@ import (
 
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq" // Import the PostgreSQL driver
-	"golang.org/x/oauth2"
 )
-
-var db *sql.DB
-var frontendURL string
-var allowedOrigins map[string]bool
-
-// allowLoopbackOrigins is derived from FRONTEND_URL at startup. A loopback
-// frontend means development, where the Vite server may land on any free port;
-// a real frontend URL means only that exact origin is trusted.
-var allowLoopbackOrigins bool
-
-func isAllowedOrigin(origin string) bool {
-	origin = strings.TrimSpace(strings.TrimRight(origin, "/"))
-	if origin == "" {
-		return false
-	}
-	if allowedOrigins[origin] {
-		return true
-	}
-	return allowLoopbackOrigins && isLoopbackOrigin(origin)
-}
-
-// isLoopbackOrigin matches http(s) origins on localhost/127.0.0.1 with any port,
-// so a dev Vite instance that fell back to 5174 still reaches the API.
-func isLoopbackOrigin(origin string) bool {
-	for _, prefix := range []string{
-		"http://localhost:", "http://127.0.0.1:",
-		"https://localhost:", "https://127.0.0.1:",
-	} {
-		if strings.HasPrefix(origin, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
-// isLoopbackURL reports whether rawURL points at this machine.
-func isLoopbackURL(rawURL string) bool {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return false
-	}
-	switch u.Hostname() {
-	case "localhost", "127.0.0.1", "::1":
-		return true
-	}
-	return false
-}
-
-var discordEndpoint = oauth2.Endpoint{
-	AuthURL:  "https://discord.com/api/oauth2/authorize",
-	TokenURL: "https://discord.com/api/oauth2/token",
-}
-
-var discordOAuthConfig *oauth2.Config
-var secureCookies bool
 
 // maxRequestBodyBytes caps every request body. The largest legitimate payload is
 // a character save or an NPC template (well under 100 KB), so 1 MiB leaves
@@ -80,11 +23,11 @@ var secureCookies bool
 // body. Handlers see a *http.MaxBytesError from their decoder past this limit.
 const maxRequestBodyBytes = 1 << 20
 
-func loggingMiddleware(next http.Handler) http.Handler {
+func (srv *server) loggingMiddleware(next http.Handler) http.Handler {
 	log.Printf("Logging middleware initialized")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := strings.TrimSpace(r.Header.Get("Origin"))
-		if origin != "" && isAllowedOrigin(origin) {
+		if origin != "" && srv.isAllowedOrigin(origin) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
@@ -92,7 +35,7 @@ func loggingMiddleware(next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		}
 		if r.Method == http.MethodOptions {
-			if origin != "" && !isAllowedOrigin(origin) {
+			if origin != "" && !srv.isAllowedOrigin(origin) {
 				http.Error(w, "Origin not allowed", http.StatusForbidden)
 				return
 			}
@@ -137,26 +80,15 @@ func main() {
 	if sslmode == "" {
 		sslmode = "disable"
 	}
-	frontendURL = os.Getenv("FRONTEND_URL")
-	if frontendURL == "" {
-		frontendURL = "http://localhost:5173"
-	}
-	frontendURL = strings.TrimRight(frontendURL, "/")
-	secureCookies = os.Getenv("SECURE_COOKIES") == "true"
-	initSessionSecret()
-	allowedOrigins = map[string]bool{frontendURL: true}
-	allowLoopbackOrigins = isLoopbackURL(frontendURL)
-	discordRedirectURL := os.Getenv("DISCORD_REDIRECT_URL")
-	if discordRedirectURL == "" {
-		discordRedirectURL = "http://localhost:8080/auth/discord/callback"
-	}
+
+	cfg := configFromEnv()
 
 	connStr := fmt.Sprintf(
 		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
 		dbHost, dbPort, dbUser, dbPassword, dbName, sslmode,
 	)
 	var errDB error
-	db, errDB = sql.Open("postgres", connStr)
+	db, errDB := sql.Open("postgres", connStr)
 	if errDB != nil {
 		log.Fatalf("Error opening database connection: %v", errDB)
 	}
@@ -172,19 +104,12 @@ func main() {
 		log.Fatalf("Failed to apply migrations: %v", err)
 	}
 
-	discordOAuthConfig = &oauth2.Config{
-		ClientID:     os.Getenv("DISCORD_CLIENT_ID"),
-		ClientSecret: os.Getenv("DISCORD_CLIENT_SECRET"),
-		RedirectURL:  discordRedirectURL,
-		Scopes:       []string{"identify"},
-		Endpoint:     discordEndpoint,
-	}
-
 	log.Printf("Connected to database %s as user %s on host %s:%s", dbName, dbUser, dbHost, dbPort)
 
-	// The DAO set lives on this server value; nothing handler-scoped is stored
-	// in package globals, so tests can build their own server per test.
-	app := newServer(db)
+	// The DAO set and deployment config live on this server value; nothing
+	// handler-scoped is stored in package globals, so tests can build their own
+	// server per test (and run them in parallel).
+	app := newServer(db, cfg)
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -242,10 +167,10 @@ func waitForDB(db *sql.DB, attempts int, delay time.Duration) error {
 	return err
 }
 
-func getDiscordIDFromRequest(r *http.Request) string {
-	return verifiedCookie(r, "discord_id")
+func (srv *server) getDiscordIDFromRequest(r *http.Request) string {
+	return srv.verifiedCookie(r, "discord_id")
 }
 
 func (srv *server) indexHandler(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, frontendURL, http.StatusSeeOther)
+	http.Redirect(w, r, srv.cfg.frontendURL, http.StatusSeeOther)
 }

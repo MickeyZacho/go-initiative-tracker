@@ -7,6 +7,7 @@ import (
 )
 
 func TestNicknamePool(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, typ string
 		want      []string
@@ -32,6 +33,7 @@ func TestNicknamePool(t *testing.T) {
 }
 
 func TestHighestCopyNumber(t *testing.T) {
+	t.Parallel()
 	names := []string{"Goblin 1", "Goblin 3 · Snagtooth", "Goblin Boss 7", "Grumpy"}
 	if got := highestCopyNumber("Goblin", names); got != 3 {
 		t.Errorf("highest = %d, want 3", got)
@@ -45,6 +47,8 @@ func TestHighestCopyNumber(t *testing.T) {
 }
 
 func TestPickNicknameSkipsUsedAndRepeatsWhenExhausted(t *testing.T) {
+	// Not parallel: this swaps the package-level pickIndex seam, and parallel
+	// tests only overlap other parallel tests, so mutation here stays isolated.
 	prev := pickIndex
 	pickIndex = func(int) int { return 0 }
 	defer func() { pickIndex = prev }()
@@ -63,6 +67,7 @@ func TestPickNicknameSkipsUsedAndRepeatsWhenExhausted(t *testing.T) {
 // from 3 rather than reusing it, and generated nicknames skip ones already
 // taken anywhere in the encounter.
 func TestAddCharactersFromTemplate_NumbersPastGapsWithNicknames(t *testing.T) {
+	// Not parallel: this swaps the RollD20 and pickIndex seams.
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)

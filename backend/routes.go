@@ -81,5 +81,5 @@ func newRouter(srv *server) http.Handler {
 	route(mux, "GET /auth/discord/callback", srv.discordCallbackHandler)
 	route(mux, "POST /logout", srv.logoutHandler)
 
-	return loggingMiddleware(mux)
+	return srv.loggingMiddleware(mux)
 }

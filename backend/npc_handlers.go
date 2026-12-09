@@ -73,7 +73,7 @@ func (srv *server) apiSaveNpcTemplateHandler(w http.ResponseWriter, r *http.Requ
 	}
 
 	// Ownership is always the authenticated caller; never trust a body value.
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	nt.OwnerID = discordID
 
 	if nt.ID > 0 {
@@ -118,7 +118,7 @@ func (srv *server) apiDeleteNpcTemplateHandler(w http.ResponseWriter, r *http.Re
 		writeJSONError(w, http.StatusBadRequest, "Invalid npc template id")
 		return
 	}
-	deleted, err := srv.npcTemplateDAO.DeleteByOwner(req.ID, getDiscordIDFromRequest(r))
+	deleted, err := srv.npcTemplateDAO.DeleteByOwner(req.ID, srv.getDiscordIDFromRequest(r))
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to delete npc template")
 		return

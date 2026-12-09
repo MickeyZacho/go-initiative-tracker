@@ -23,12 +23,20 @@ import (
 // each test gets its own server, so nothing leaks between tests.
 func newFullMock(t *testing.T) (sqlmock.Sqlmock, *server) {
 	t.Helper()
+	return newFullMockWithConfig(t, testConfig)
+}
+
+// newFullMockWithConfig is newFullMock with a custom configuration, so a test
+// can vary the frontend URL, CORS allow-list, OAuth client or cookie secret
+// without touching any shared state.
+func newFullMockWithConfig(t *testing.T, cfg config) (sqlmock.Sqlmock, *server) {
+	t.Helper()
 	mockDB, m, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
 	}
 	t.Cleanup(func() { mockDB.Close() })
-	return m, newServer(mockDB)
+	return m, newServer(mockDB, cfg)
 }
 
 // newTestServer is newFullMock for handlers that reject before reaching the
@@ -39,10 +47,17 @@ func newTestServer(t *testing.T) *server {
 	return srv
 }
 
+// newTestServerWithConfig is newTestServer with a custom configuration.
+func newTestServerWithConfig(t *testing.T, cfg config) *server {
+	t.Helper()
+	_, srv := newFullMockWithConfig(t, cfg)
+	return srv
+}
+
 // authed attaches the signed discord_id cookie so the request is treated as
 // coming from the given logged-in user.
 func authed(req *http.Request, discordID string) *http.Request {
-	req.AddCookie(&http.Cookie{Name: "discord_id", Value: signValue(discordID)})
+	req.AddCookie(&http.Cookie{Name: "discord_id", Value: signValue(testSecret, discordID)})
 	return req
 }
 
@@ -71,6 +86,7 @@ func assertMet(t *testing.T, m sqlmock.Sqlmock) {
 // registered route once with a verb it does not accept. /user/theme is the one
 // exception: it routes GET and POST to one handler and answers the rest itself.
 func TestRouterRejectsWrongMethod(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	cases := []struct{ method, path string }{
 		{http.MethodPost, "/"},
@@ -147,6 +163,7 @@ func TestRouterRejectsWrongMethod(t *testing.T) {
 // The index redirect is registered as "GET /{$}", so it answers the root only;
 // any other path is a 404 instead of being swallowed by it.
 func TestRouterUnknownPathIsNotFound(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr := httptest.NewRecorder()
 
@@ -158,10 +175,10 @@ func TestRouterUnknownPathIsNotFound(t *testing.T) {
 }
 
 func TestRouterServesIndexAtRoot(t *testing.T) {
-	srv := newTestServer(t)
-	prev := frontendURL
-	frontendURL = "http://frontend.test"
-	defer func() { frontendURL = prev }()
+	t.Parallel()
+	cfg := testConfig
+	cfg.frontendURL = "http://other-frontend.test"
+	srv := newTestServerWithConfig(t, cfg)
 
 	rr := httptest.NewRecorder()
 
@@ -170,14 +187,15 @@ func TestRouterServesIndexAtRoot(t *testing.T) {
 	if rr.Code != http.StatusSeeOther {
 		t.Fatalf("status = %d, want %d", rr.Code, http.StatusSeeOther)
 	}
-	if loc := rr.Header().Get("Location"); loc != "http://frontend.test" {
-		t.Errorf("Location = %q, want %q", loc, "http://frontend.test")
+	if loc := rr.Header().Get("Location"); loc != "http://other-frontend.test" {
+		t.Errorf("Location = %q, want %q", loc, "http://other-frontend.test")
 	}
 }
 
 // --- Payload validation (no DB) ---------------------------------------------
 
 func TestHandlersRejectInvalidJSON(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	cases := []struct {
 		name string
@@ -214,6 +232,7 @@ func TestHandlersRejectInvalidJSON(t *testing.T) {
 }
 
 func TestSetActiveRejectsNonPositiveIDs(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := postJSON("/encounters/combat/set-active", `{"encounter_id":1,"character_id":0}`)
 	srv.apiSetActiveHandler(rr, req)
@@ -221,6 +240,7 @@ func TestSetActiveRejectsNonPositiveIDs(t *testing.T) {
 }
 
 func TestNextTurnRejectsMissingEncounterID(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := postJSON("/encounters/combat/next-turn", `{"encounter_id":0}`)
 	srv.apiNextTurnHandler(rr, req)
@@ -228,6 +248,7 @@ func TestNextTurnRejectsMissingEncounterID(t *testing.T) {
 }
 
 func TestAddCharacterRequiresCharacterID(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := postJSON("/add-character-to-encounter", `{"encounter_id":1,"character_id":0}`)
 	srv.addCharacterToEncounterHandler(rr, req)
@@ -235,6 +256,7 @@ func TestAddCharacterRequiresCharacterID(t *testing.T) {
 }
 
 func TestAddCharacterRequiresEncounterID(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := postJSON("/add-character-to-encounter", `{"encounter_id":0,"character_id":5}`)
 	srv.addCharacterToEncounterHandler(rr, req)
@@ -242,6 +264,7 @@ func TestAddCharacterRequiresEncounterID(t *testing.T) {
 }
 
 func TestSaveLibraryCharacterRequiresName(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := postJSON("/characters/library/save", `{"Name":"  ","MaxHP":10}`)
 	srv.apiSaveLibraryCharacterHandler(rr, req)
@@ -249,6 +272,7 @@ func TestSaveLibraryCharacterRequiresName(t *testing.T) {
 }
 
 func TestSaveLibraryCharacterRejectsInvalidMaxHP(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := postJSON("/characters/library/save", `{"Name":"Rogue","MaxHP":0}`)
 	srv.apiSaveLibraryCharacterHandler(rr, req)
@@ -256,6 +280,7 @@ func TestSaveLibraryCharacterRejectsInvalidMaxHP(t *testing.T) {
 }
 
 func TestSaveNpcTemplateRequiresName(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := postJSON("/npcs/templates/save", `{"Name":"  "}`)
 	srv.apiSaveNpcTemplateHandler(rr, req)
@@ -263,6 +288,7 @@ func TestSaveNpcTemplateRequiresName(t *testing.T) {
 }
 
 func TestEncounterLedgerRejectsBadEncounterID(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := getReq("/encounters/ledger?encounter_id=abc")
 	srv.apiEncounterLedgerHandler(rr, req)
@@ -270,6 +296,7 @@ func TestEncounterLedgerRejectsBadEncounterID(t *testing.T) {
 }
 
 func TestEncounterMembersRejectsBadEncounterID(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := getReq("/encounters/members?encounter_id=0")
 	srv.apiEncounterMembersHandler(rr, req)
@@ -277,6 +304,7 @@ func TestEncounterMembersRejectsBadEncounterID(t *testing.T) {
 }
 
 func TestCreateCharacterFromTemplateValidation(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := postJSON("/npcs/templates/create-character", `{"npc_template_id":0,"encounter_id":1}`)
 	srv.apiCreateCharacterFromTemplateHandler(rr, req)
@@ -290,6 +318,7 @@ func TestCreateCharacterFromTemplateValidation(t *testing.T) {
 // --- Auth requirements (no DB) ----------------------------------------------
 
 func TestHandlersRequireLogin(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	cases := []struct {
 		name string
@@ -323,6 +352,7 @@ func TestHandlersRequireLogin(t *testing.T) {
 }
 
 func TestFriendActionsRejectEmptyDiscordID(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := postJSON("/friends/accept", `{"discord_id":"  "}`)
 	authed(req, "u1")
@@ -336,6 +366,7 @@ func TestFriendActionsRejectEmptyDiscordID(t *testing.T) {
 }
 
 func TestSendFriendRequestRejectsEmptyUsername(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := postJSON("/friends/request", `{"username":"   "}`)
 	authed(req, "u1")
@@ -346,6 +377,7 @@ func TestSendFriendRequestRejectsEmptyUsername(t *testing.T) {
 // --- Combat happy paths & access --------------------------------------------
 
 func TestSetActiveRejectsNonOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -358,6 +390,7 @@ func TestSetActiveRejectsNonOwner(t *testing.T) {
 }
 
 func TestSetActiveMissingEncounterIs404(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(9).WillReturnError(sql.ErrNoRows)
 
@@ -369,6 +402,7 @@ func TestSetActiveMissingEncounterIs404(t *testing.T) {
 }
 
 func TestSetActiveAllowsOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -398,6 +432,7 @@ func TestSetActiveAllowsOwner(t *testing.T) {
 }
 
 func TestSetActiveCharacterNotInEncounterIs404(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -418,6 +453,7 @@ func TestSetActiveCharacterNotInEncounterIs404(t *testing.T) {
 }
 
 func TestSetReactionAllowsOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -443,6 +479,7 @@ func TestSetReactionAllowsOwner(t *testing.T) {
 }
 
 func TestSetReactionCharacterNotInEncounterIs404(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -458,6 +495,7 @@ func TestSetReactionCharacterNotInEncounterIs404(t *testing.T) {
 }
 
 func TestNextTurnAllowsOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -485,6 +523,7 @@ func TestNextTurnAllowsOwner(t *testing.T) {
 }
 
 func TestStartCombatEmptyEncounterIs400(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -505,6 +544,7 @@ func TestStartCombatEmptyEncounterIs400(t *testing.T) {
 }
 
 func TestResetCombatAllowsOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -524,6 +564,7 @@ func TestResetCombatAllowsOwner(t *testing.T) {
 }
 
 func TestCombatStateReturnsRound(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -548,6 +589,7 @@ func TestCombatStateReturnsRound(t *testing.T) {
 }
 
 func TestCombatStateRejectsBadEncounterID(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := getReq("/encounters/combat/state?encounter_id=abc")
 	srv.apiCombatStateHandler(rr, req)
@@ -557,6 +599,7 @@ func TestCombatStateRejectsBadEncounterID(t *testing.T) {
 // --- Encounters CRUD --------------------------------------------------------
 
 func TestEncountersListLoggedOutReturnsOnlyUnowned(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	// Logged-out visitors only see owner-less encounters.
 	m.ExpectQuery("owner_id IS NULL OR owner_id = ''").WillReturnRows(
@@ -572,6 +615,7 @@ func TestEncountersListLoggedOutReturnsOnlyUnowned(t *testing.T) {
 }
 
 func TestSaveEncounterCreates(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("INSERT INTO encounters").WithArgs("Goblins", "", "").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(9))
@@ -584,6 +628,7 @@ func TestSaveEncounterCreates(t *testing.T) {
 }
 
 func TestDeleteEncounterOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectExec("DELETE FROM encounters").WithArgs(1, "dm1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -597,6 +642,7 @@ func TestDeleteEncounterOwner(t *testing.T) {
 }
 
 func TestDeleteEncounterNonOwnerForbidden(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectExec("DELETE FROM encounters").WithArgs(1, "someone").
 		WillReturnResult(sqlmock.NewResult(0, 0))
@@ -612,6 +658,7 @@ func TestDeleteEncounterNonOwnerForbidden(t *testing.T) {
 // --- Characters -------------------------------------------------------------
 
 func TestCharactersListLoggedOut(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("SELECT id, name, armor_class").WillReturnRows(
 		sqlmock.NewRows([]string{
@@ -628,6 +675,7 @@ func TestCharactersListLoggedOut(t *testing.T) {
 }
 
 func TestCharactersListBadEncounterID(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := getReq("/characters?encounter_id=-1")
 	srv.apiCharactersHandler(rr, req)
@@ -635,6 +683,7 @@ func TestCharactersListBadEncounterID(t *testing.T) {
 }
 
 func TestAddCharacterAllowsOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -650,6 +699,7 @@ func TestAddCharacterAllowsOwner(t *testing.T) {
 }
 
 func TestAddCharacterDuplicateConflict(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -667,6 +717,7 @@ func TestAddCharacterDuplicateConflict(t *testing.T) {
 // A database failure that is not a unique violation must not masquerade as a
 // conflict; the caller gets a 500.
 func TestAddCharacterDatabaseErrorIs500(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -682,6 +733,7 @@ func TestAddCharacterDatabaseErrorIs500(t *testing.T) {
 }
 
 func TestRemoveCharacterAllowsOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -697,6 +749,7 @@ func TestRemoveCharacterAllowsOwner(t *testing.T) {
 }
 
 func TestSaveLibraryCharacterCreates(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("INSERT INTO characters").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(11))
@@ -710,6 +763,7 @@ func TestSaveLibraryCharacterCreates(t *testing.T) {
 }
 
 func TestSaveLibraryCharacterLoggedOutRejected(t *testing.T) {
+	t.Parallel()
 	_, srv := newFullMock(t)
 
 	rr, req := postJSON("/characters/library/save", `{"Name":"Rogue","MaxHP":8}`)
@@ -719,6 +773,7 @@ func TestSaveLibraryCharacterLoggedOutRejected(t *testing.T) {
 }
 
 func TestSaveCharacterLoggedOutRejected(t *testing.T) {
+	t.Parallel()
 	_, srv := newFullMock(t)
 
 	rr, req := postJSON("/save-character", `{"Name":"Rogue","MaxHP":8}`)
@@ -728,6 +783,7 @@ func TestSaveCharacterLoggedOutRejected(t *testing.T) {
 }
 
 func TestDeleteLibraryCharacterOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectExec("DELETE FROM characters").WithArgs(5, "u1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -741,6 +797,7 @@ func TestDeleteLibraryCharacterOwner(t *testing.T) {
 }
 
 func TestLibraryCharactersLoggedInScopesToOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("WHERE c.owner_id").WithArgs("u1").WillReturnRows(
 		sqlmock.NewRows([]string{
@@ -760,6 +817,7 @@ func TestLibraryCharactersLoggedInScopesToOwner(t *testing.T) {
 // --- Ledger -----------------------------------------------------------------
 
 func TestEncounterLedgerReadAllowsOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -782,6 +840,7 @@ func TestEncounterLedgerReadAllowsOwner(t *testing.T) {
 // Saving a character with reduced HP through an encounter records a damage entry
 // on the ledger (a heal entry when HP goes up).
 func TestSaveCharacterInEncounterLogsDamage(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	// Owner access check.
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
@@ -816,6 +875,7 @@ func TestSaveCharacterInEncounterLogsDamage(t *testing.T) {
 // --- NPC templates ----------------------------------------------------------
 
 func TestSaveCharacterInEncounterLogsDamageThroughTempHP(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -847,6 +907,7 @@ func TestSaveCharacterInEncounterLogsDamageThroughTempHP(t *testing.T) {
 }
 
 func TestSaveCharacterInEncounterGrantingTempHPIsNotLogged(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -871,6 +932,7 @@ func TestSaveCharacterInEncounterGrantingTempHPIsNotLogged(t *testing.T) {
 }
 
 func TestDeathSavesThirdFailureLogsDeath(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -896,6 +958,7 @@ func TestDeathSavesThirdFailureLogsDeath(t *testing.T) {
 }
 
 func TestDeathSavesRejectsOutOfRange(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := postJSON("/encounters/combat/death-saves", `{"encounter_id":1,"character_id":5,"successes":4,"failures":0}`)
 	srv.apiSetDeathSavesHandler(rr, req)
@@ -903,6 +966,7 @@ func TestDeathSavesRejectsOutOfRange(t *testing.T) {
 }
 
 func TestNpcTemplatesList(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	// No filters: everything, app-made first, first page.
 	m.ExpectQuery(`FROM npc_templates ORDER BY \(source IS NULL\) DESC, name, id LIMIT \$1 OFFSET \$2`).
@@ -919,6 +983,7 @@ func TestNpcTemplatesList(t *testing.T) {
 }
 
 func TestNpcTemplatesFilters(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery(`WHERE lower\(details->>'type'\) = lower\(\$1\) AND lower\(details->>'size'\) = lower\(\$2\) `+
 		`AND \(details->>'challenge_rating'\)::float8 >= \$3 AND \(details->>'challenge_rating'\)::float8 <= \$4 `+
@@ -940,6 +1005,7 @@ func TestNpcTemplatesFilters(t *testing.T) {
 }
 
 func TestNpcTemplatesRejectsBadSource(t *testing.T) {
+	t.Parallel()
 	_, srv := newFullMock(t)
 	rr, req := getReq("/npcs/templates?source=everything")
 	srv.apiNpcTemplatesHandler(rr, req)
@@ -947,6 +1013,7 @@ func TestNpcTemplatesRejectsBadSource(t *testing.T) {
 }
 
 func TestNpcTemplateFacets(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery(`SELECT DISTINCT 'type'`).WillReturnRows(
 		sqlmock.NewRows([]string{"kind", "v"}).AddRow("size", "large").AddRow("type", "beast").AddRow("type", "undead"),
@@ -961,6 +1028,7 @@ func TestNpcTemplateFacets(t *testing.T) {
 }
 
 func TestNpcTemplatesSearchEscapesAndCapsLimit(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery(`FROM npc_templates WHERE \(name ILIKE '%' \|\| \$1 \|\| '%' OR description ILIKE '%' \|\| \$1 \|\| '%'\) ORDER BY \(name ILIKE \$1 \|\| '%'\) DESC`).
 		WithArgs(`50\% dragon`, maxTemplateSearchLimit, 0).
@@ -980,6 +1048,7 @@ func TestNpcTemplatesSearchEscapesAndCapsLimit(t *testing.T) {
 }
 
 func TestSaveNpcTemplateCreates(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("INSERT INTO npc_templates").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(3))
@@ -992,6 +1061,7 @@ func TestSaveNpcTemplateCreates(t *testing.T) {
 }
 
 func TestSaveNpcTemplateUpdatesOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectExec("UPDATE npc_templates SET").
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -1005,6 +1075,7 @@ func TestSaveNpcTemplateUpdatesOwner(t *testing.T) {
 }
 
 func TestSaveNpcTemplateUpdateNonOwnerForbidden(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	// Updating a template the caller doesn't own matches no rows -> 403.
 	m.ExpectExec("UPDATE npc_templates SET").
@@ -1019,6 +1090,7 @@ func TestSaveNpcTemplateUpdateNonOwnerForbidden(t *testing.T) {
 }
 
 func TestCreateCharacterFromTemplateAllowsOwner(t *testing.T) {
+	// Not parallel: swaps the package-level dao.RollD20 seam.
 	m, srv := newFullMock(t)
 	// Access check on the encounter.
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
@@ -1060,6 +1132,7 @@ func TestCreateCharacterFromTemplateAllowsOwner(t *testing.T) {
 }
 
 func TestCreateCharacterFromTemplateRejectsBadCount(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	for _, body := range []string{
 		`{"npc_template_id":2,"encounter_id":1,"count":-1}`,
@@ -1072,6 +1145,7 @@ func TestCreateCharacterFromTemplateRejectsBadCount(t *testing.T) {
 }
 
 func TestRollNpcInitiativeAllowsOwner(t *testing.T) {
+	// Not parallel: swaps the package-level dao.RollD20 seam.
 	m, srv := newEncounterMock(t)
 	prevRoll := dao.RollD20
 	dao.RollD20 = func() int { return 15 }
@@ -1100,6 +1174,7 @@ func TestRollNpcInitiativeAllowsOwner(t *testing.T) {
 // --- Friends ----------------------------------------------------------------
 
 func TestFriendsListLoggedIn(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("other.discord_id").WithArgs("u1").
 		WillReturnRows(sqlmock.NewRows([]string{"discord_id", "username", "avatar"}))
@@ -1113,6 +1188,7 @@ func TestFriendsListLoggedIn(t *testing.T) {
 }
 
 func TestFriendRequestsListLoggedIn(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("f.requester_id").WithArgs("u1").
 		WillReturnRows(sqlmock.NewRows([]string{"discord_id", "username", "avatar"}))
@@ -1128,6 +1204,7 @@ func TestFriendRequestsListLoggedIn(t *testing.T) {
 }
 
 func TestSendFriendRequestUnknownUserIs404(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM users WHERE username").WithArgs("ghost").
 		WillReturnError(sql.ErrNoRows)
@@ -1141,6 +1218,7 @@ func TestSendFriendRequestUnknownUserIs404(t *testing.T) {
 }
 
 func TestSendFriendRequestToSelfIsRejected(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM users WHERE username").WithArgs("me").
 		WillReturnRows(sqlmock.NewRows([]string{"discord_id", "username", "discriminator", "avatar"}).
@@ -1155,6 +1233,7 @@ func TestSendFriendRequestToSelfIsRejected(t *testing.T) {
 }
 
 func TestSendFriendRequestSucceeds(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM users WHERE username").WithArgs("friend").
 		WillReturnRows(sqlmock.NewRows([]string{"discord_id", "username", "discriminator", "avatar"}).
@@ -1173,6 +1252,7 @@ func TestSendFriendRequestSucceeds(t *testing.T) {
 }
 
 func TestAcceptFriendSucceeds(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectExec("UPDATE friendships SET status = 'accepted'").WithArgs("u2", "u1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -1186,6 +1266,7 @@ func TestAcceptFriendSucceeds(t *testing.T) {
 }
 
 func TestAcceptFriendNoPendingIs404(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectExec("UPDATE friendships SET status = 'accepted'").WithArgs("u2", "u1").
 		WillReturnResult(sqlmock.NewResult(0, 0))
@@ -1199,6 +1280,7 @@ func TestAcceptFriendNoPendingIs404(t *testing.T) {
 }
 
 func TestRemoveFriendSucceeds(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectExec("DELETE FROM friendships").WithArgs("u1", "u2").
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -1214,6 +1296,7 @@ func TestRemoveFriendSucceeds(t *testing.T) {
 // --- Encounter members ------------------------------------------------------
 
 func TestEncounterMembersListOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -1229,6 +1312,7 @@ func TestEncounterMembersListOwner(t *testing.T) {
 }
 
 func TestEncounterMembersListRejectsNonOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -1242,6 +1326,7 @@ func TestEncounterMembersListRejectsNonOwner(t *testing.T) {
 }
 
 func TestAddEncounterMemberRequiresFriendship(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -1257,6 +1342,7 @@ func TestAddEncounterMemberRequiresFriendship(t *testing.T) {
 }
 
 func TestAddEncounterMemberSucceeds(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -1274,6 +1360,7 @@ func TestAddEncounterMemberSucceeds(t *testing.T) {
 }
 
 func TestRemoveEncounterMemberOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -1291,6 +1378,7 @@ func TestRemoveEncounterMemberOwner(t *testing.T) {
 // --- Auth (login / logout) --------------------------------------------------
 
 func TestLogoutClearsCookies(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := postJSON("/logout", "")
 	srv.logoutHandler(rr, req)
@@ -1311,6 +1399,7 @@ func TestLogoutClearsCookies(t *testing.T) {
 
 // A cross-site GET must not be able to sign the user out.
 func TestLogoutRejectsGET(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := getReq("/logout")
 	newRouter(srv).ServeHTTP(rr, req)
@@ -1324,9 +1413,9 @@ func TestLogoutRejectsGET(t *testing.T) {
 }
 
 func TestDiscordLoginRedirectsWithStateCookie(t *testing.T) {
-	srv := newTestServer(t)
-	prev := discordOAuthConfig
-	discordOAuthConfig = &oauth2.Config{
+	t.Parallel()
+	cfg := testConfig
+	cfg.discordOAuth = &oauth2.Config{
 		ClientID:    "test-client",
 		RedirectURL: "http://localhost/auth/discord/callback",
 		Scopes:      []string{"identify"},
@@ -1335,7 +1424,7 @@ func TestDiscordLoginRedirectsWithStateCookie(t *testing.T) {
 			TokenURL: "https://discord.com/api/oauth2/token",
 		},
 	}
-	defer func() { discordOAuthConfig = prev }()
+	srv := newTestServerWithConfig(t, cfg)
 
 	rr, req := getReq("/login/discord")
 	srv.discordLoginHandler(rr, req)
@@ -1365,6 +1454,7 @@ func TestDiscordLoginRedirectsWithStateCookie(t *testing.T) {
 // --- Events -----------------------------------------------------------------
 
 func TestEncounterEventsRejectsBadEncounterID(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := getReq("/encounters/events?encounter_id=0")
 	srv.apiEncounterEventsHandler(rr, req)
@@ -1374,6 +1464,7 @@ func TestEncounterEventsRejectsBadEncounterID(t *testing.T) {
 // --- Hidden combatants -------------------------------------------------------
 
 func TestSetVisibilityHidesForOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -1391,6 +1482,7 @@ func TestSetVisibilityHidesForOwner(t *testing.T) {
 }
 
 func TestSetVisibilityRejectsRoundZero(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 
 	rr, req := postJSON("/encounters/combat/visibility", `{"encounter_id":1,"character_id":5,"hidden":true,"reveal_round":0}`)
@@ -1402,6 +1494,7 @@ func TestSetVisibilityRejectsRoundZero(t *testing.T) {
 }
 
 func TestSetVisibilityRejectsMember(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	expectMember(m, 1, "dm1", "player2")
 
@@ -1413,6 +1506,7 @@ func TestSetVisibilityRejectsMember(t *testing.T) {
 }
 
 func TestAddCharacterHiddenPassesStaging(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))

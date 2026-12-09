@@ -6,13 +6,19 @@ import (
 	"testing"
 )
 
+// configWithBuildVersion copies testConfig with a different /version payload, so
+// the test never touches the ldflags-stamped package variable.
+func configWithBuildVersion(buildVersion string) config {
+	cfg := testConfig
+	cfg.buildVersion = buildVersion
+	return cfg
+}
+
 // The /version endpoint returns the resolved build version as JSON. It touches
 // no DB or DAO, so it needs no mock.
 func TestVersionHandlerReturnsVersion(t *testing.T) {
-	srv := newTestServer(t)
-	prev := version
-	version = "abc1234"
-	defer func() { version = prev }()
+	t.Parallel()
+	srv := newTestServerWithConfig(t, configWithBuildVersion("abc1234"))
 
 	rr, req := getReq("/version")
 	srv.apiVersionHandler(rr, req)
@@ -32,18 +38,16 @@ func TestVersionHandlerReturnsVersion(t *testing.T) {
 	}
 }
 
-// When unstamped, resolveVersion falls back to the embedded VCS revision or
-// "dev" — never a stamped placeholder that could masquerade as a real commit.
+// When unstamped, resolveVersion falls back to the embedded VCS revision or the
+// stamped placeholder — never to an empty string.
 func TestResolveVersionFallsBackWhenUnstamped(t *testing.T) {
-	prev := version
-	version = "dev"
-	defer func() { version = prev }()
+	t.Parallel()
 
-	got := resolveVersion()
+	got := resolveVersion("dev")
 	// In the test binary there's usually no embedded vcs.revision, so this is
 	// "dev"; if the toolchain did embed one it'll be a 7-char short hash. Either
 	// way it must never be the empty string.
 	if got == "" {
-		t.Error("resolveVersion() returned empty string")
+		t.Error("resolveVersion(\"dev\") returned empty string")
 	}
 }

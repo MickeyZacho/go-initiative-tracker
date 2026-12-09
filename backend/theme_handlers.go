@@ -16,7 +16,7 @@ const maxThemeBytes = 32 << 10
 // validates every field when it applies it.
 func (srv *server) apiUserThemeHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	switch r.Method {
 	case http.MethodGet:
 		var theme json.RawMessage

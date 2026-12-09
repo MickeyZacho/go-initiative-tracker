@@ -32,6 +32,7 @@ func postJSON(path, body string) (*httptest.ResponseRecorder, *http.Request) {
 }
 
 func TestStartCombatRejectsNonOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 
 	// Encounter is owned by "dm1"; the caller sends no cookie (logged out).
@@ -50,6 +51,7 @@ func TestStartCombatRejectsNonOwner(t *testing.T) {
 }
 
 func TestStartCombatMissingEncounterIs404(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(99).
@@ -64,6 +66,7 @@ func TestStartCombatMissingEncounterIs404(t *testing.T) {
 }
 
 func TestStartCombatAllowsOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 
 	// Ownership check passes (owner matches the signed cookie), then the combat
@@ -85,7 +88,7 @@ func TestStartCombatAllowsOwner(t *testing.T) {
 	m.ExpectCommit()
 
 	rr, req := postJSON("/encounters/combat/start", `{"encounter_id":1}`)
-	req.AddCookie(&http.Cookie{Name: "discord_id", Value: signValue("dm1")})
+	req.AddCookie(&http.Cookie{Name: "discord_id", Value: signValue(testSecret, "dm1")})
 	srv.apiStartCombatHandler(rr, req)
 
 	if rr.Code != http.StatusOK {
@@ -97,6 +100,7 @@ func TestStartCombatAllowsOwner(t *testing.T) {
 }
 
 func TestEncounterLedgerReadRejectsNonOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 
 	// Reading another user's combat log must be denied, not just mutating it.
@@ -116,6 +120,7 @@ func TestEncounterLedgerReadRejectsNonOwner(t *testing.T) {
 }
 
 func TestAddCharacterToEncounterRejectsNonOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
@@ -133,6 +138,7 @@ func TestAddCharacterToEncounterRejectsNonOwner(t *testing.T) {
 }
 
 func TestSaveCharacterUpdateRejectsNonOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 
 	// Updating a character the caller does not own affects zero rows -> 403.
@@ -160,6 +166,7 @@ func newEncounterAndCharacterMock(t *testing.T) (sqlmock.Sqlmock, *server) {
 // A shared-edit member may edit a character they do not own, as long as it is in
 // an encounter they have access to.
 func TestSaveCharacterInEncounterAllowsMemberEditingOthersCharacter(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterAndCharacterMock(t)
 
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
@@ -176,7 +183,7 @@ func TestSaveCharacterInEncounterAllowsMemberEditingOthersCharacter(t *testing.T
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	rr, req := postJSON("/save-character", `{"id":5,"name":"Rogue","maxHP":10,"encounter_id":1}`)
-	req.AddCookie(&http.Cookie{Name: "discord_id", Value: signValue("player2")})
+	req.AddCookie(&http.Cookie{Name: "discord_id", Value: signValue(testSecret, "player2")})
 	srv.saveCharacterHandler(rr, req)
 
 	if rr.Code != http.StatusOK {
@@ -190,6 +197,7 @@ func TestSaveCharacterInEncounterAllowsMemberEditingOthersCharacter(t *testing.T
 // Encounter access is still required: a caller with neither ownership nor
 // membership cannot edit through the encounter.
 func TestSaveCharacterInEncounterRejectsNonMember(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterAndCharacterMock(t)
 
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
@@ -198,7 +206,7 @@ func TestSaveCharacterInEncounterRejectsNonMember(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
 	rr, req := postJSON("/save-character", `{"id":5,"name":"Rogue","maxHP":10,"encounter_id":1}`)
-	req.AddCookie(&http.Cookie{Name: "discord_id", Value: signValue("stranger")})
+	req.AddCookie(&http.Cookie{Name: "discord_id", Value: signValue(testSecret, "stranger")})
 	srv.saveCharacterHandler(rr, req)
 
 	if rr.Code != http.StatusForbidden {
@@ -212,6 +220,7 @@ func TestSaveCharacterInEncounterRejectsNonMember(t *testing.T) {
 // A character that is not in the encounter cannot be edited through it, even by
 // a member — otherwise encounter access would be a lever on the whole table.
 func TestSaveCharacterInEncounterRejectsCharacterOutsideEncounter(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterAndCharacterMock(t)
 
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
@@ -219,7 +228,7 @@ func TestSaveCharacterInEncounterRejectsCharacterOutsideEncounter(t *testing.T) 
 	m.ExpectQuery("UPDATE characters c SET").WillReturnError(sql.ErrNoRows)
 
 	rr, req := postJSON("/save-character", `{"id":99,"name":"Rogue","maxHP":10,"encounter_id":1}`)
-	req.AddCookie(&http.Cookie{Name: "discord_id", Value: signValue("player2")})
+	req.AddCookie(&http.Cookie{Name: "discord_id", Value: signValue(testSecret, "player2")})
 	srv.saveCharacterHandler(rr, req)
 
 	if rr.Code != http.StatusNotFound {
@@ -231,6 +240,7 @@ func TestSaveCharacterInEncounterRejectsCharacterOutsideEncounter(t *testing.T) 
 }
 
 func TestDeleteNpcTemplateRejectsNonOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 
 	// Deleting a template owned by someone else matches no rows -> 403.
@@ -265,6 +275,7 @@ func expectMember(m sqlmock.Sqlmock, encounterID int, owner, member string) {
 }
 
 func TestSaveCharacterInEncounterRejectsMemberEditingNpc(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterAndCharacterMock(t)
 	expectMember(m, 1, "dm1", "player2")
 	m.ExpectQuery("FROM characters WHERE id").WithArgs(9).
@@ -279,6 +290,7 @@ func TestSaveCharacterInEncounterRejectsMemberEditingNpc(t *testing.T) {
 }
 
 func TestSaveCharacterInEncounterRejectsMemberCreating(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterAndCharacterMock(t)
 	expectMember(m, 1, "dm1", "player2")
 
@@ -291,6 +303,7 @@ func TestSaveCharacterInEncounterRejectsMemberCreating(t *testing.T) {
 }
 
 func TestCharactersListRedactsNpcsForMember(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	expectMember(m, 1, "dm1", "player2")
 	m.ExpectQuery("FROM characters c JOIN encounter_characters").WithArgs(1).
@@ -332,6 +345,7 @@ func TestCharactersListRedactsNpcsForMember(t *testing.T) {
 }
 
 func TestCharactersListOwnerSeesNpcStats(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -359,6 +373,7 @@ func TestCharactersListOwnerSeesNpcStats(t *testing.T) {
 }
 
 func TestEncounterLedgerRedactsNpcHPForMember(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	expectMember(m, 1, "dm1", "player2")
 	m.ExpectQuery("FROM encounter_ledger").WithArgs(1, 50).WillReturnRows(
@@ -388,6 +403,7 @@ func TestEncounterLedgerRedactsNpcHPForMember(t *testing.T) {
 }
 
 func TestStartCombatRejectsMember(t *testing.T) {
+	t.Parallel()
 	m, srv := newEncounterMock(t)
 	// Owner-only: a member is refused without even checking membership.
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).

@@ -7,11 +7,21 @@ import (
 	"testing"
 )
 
-func TestSignVerifyRoundTrip(t *testing.T) {
-	sessionSecret = []byte("test-secret")
+// srvWithSecret is a test server configured with a specific cookie-signing key,
+// so each case gets its own server instead of mutating a package global.
+func srvWithSecret(t *testing.T, secret []byte) *server {
+	t.Helper()
+	cfg := testConfig
+	cfg.sessionSecret = secret
+	return newTestServerWithConfig(t, cfg)
+}
 
-	signed := signValue("123456789")
-	got, ok := verifyValue(signed)
+func TestSignVerifyRoundTrip(t *testing.T) {
+	t.Parallel()
+	srv := srvWithSecret(t, []byte("test-secret"))
+
+	signed := srv.signValue("123456789")
+	got, ok := srv.verifyValue(signed)
 	if !ok {
 		t.Fatal("verifyValue rejected a value it just signed")
 	}
@@ -21,19 +31,21 @@ func TestSignVerifyRoundTrip(t *testing.T) {
 }
 
 func TestVerifyRejectsTamperedValue(t *testing.T) {
-	sessionSecret = []byte("test-secret")
+	t.Parallel()
+	srv := srvWithSecret(t, []byte("test-secret"))
 
-	signed := signValue("111")
+	signed := srv.signValue("111")
 	// Swap the value while keeping the original tag: the id an attacker wants
 	// to impersonate, with a signature that no longer matches it.
 	forged := "999" + signed[len("111"):]
-	if _, ok := verifyValue(forged); ok {
+	if _, ok := srv.verifyValue(forged); ok {
 		t.Error("verifyValue accepted a value whose signature does not match")
 	}
 }
 
 func TestVerifyRejectsUnsignedAndMalformed(t *testing.T) {
-	sessionSecret = []byte("test-secret")
+	t.Parallel()
+	srv := srvWithSecret(t, []byte("test-secret"))
 
 	cases := []string{
 		"",                 // empty
@@ -42,25 +54,27 @@ func TestVerifyRejectsUnsignedAndMalformed(t *testing.T) {
 		"123|",             // empty tag
 	}
 	for _, c := range cases {
-		if _, ok := verifyValue(c); ok {
+		if _, ok := srv.verifyValue(c); ok {
 			t.Errorf("verifyValue accepted malformed input %q", c)
 		}
 	}
 }
 
 func TestVerifyRejectsForeignSecret(t *testing.T) {
-	sessionSecret = []byte("secret-a")
-	signed := signValue("123")
+	t.Parallel()
+	signer := srvWithSecret(t, []byte("secret-a"))
+	signed := signer.signValue("123")
 
 	// A token minted under a different secret must not validate.
-	sessionSecret = []byte("secret-b")
-	if _, ok := verifyValue(signed); ok {
+	verifier := srvWithSecret(t, []byte("secret-b"))
+	if _, ok := verifier.verifyValue(signed); ok {
 		t.Error("verifyValue accepted a token signed with a different secret")
 	}
 }
 
 func TestVerifiedCookie(t *testing.T) {
-	sessionSecret = []byte("test-secret")
+	t.Parallel()
+	srv := srvWithSecret(t, []byte("test-secret"))
 
 	req := func(name, value string) *http.Request {
 		r := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -71,23 +85,23 @@ func TestVerifiedCookie(t *testing.T) {
 	}
 
 	// A cookie this process signed reads back as its plain value.
-	if got := verifiedCookie(req("discord_user", signValue("Ada Lovelace")), "discord_user"); got != "Ada Lovelace" {
+	if got := srv.verifiedCookie(req("discord_user", srv.signValue("Ada Lovelace")), "discord_user"); got != "Ada Lovelace" {
 		t.Errorf("verifiedCookie(signed) = %q, want %q", got, "Ada Lovelace")
 	}
 
 	// An unsigned value (a pre-signing cookie, or a hand-set one) is rejected.
-	if got := verifiedCookie(req("discord_user", "Mallory"), "discord_user"); got != "" {
+	if got := srv.verifiedCookie(req("discord_user", "Mallory"), "discord_user"); got != "" {
 		t.Errorf("verifiedCookie(unsigned) = %q, want \"\"", got)
 	}
 
 	// Changing the value while keeping the original tag is rejected too.
-	value, tag, _ := strings.Cut(signValue("Ada"), "|")
-	if got := verifiedCookie(req("discord_user", "Mallory|"+tag), "discord_user"); got != "" {
+	value, tag, _ := strings.Cut(srv.signValue("Ada"), "|")
+	if got := srv.verifiedCookie(req("discord_user", "Mallory|"+tag), "discord_user"); got != "" {
 		t.Errorf("verifiedCookie(forged tag) = %q, want \"\" (value was %q)", got, value)
 	}
 
 	// A cookie that isn't there at all reads as "".
-	if got := verifiedCookie(req("discord_user", ""), "discord_user"); got != "" {
+	if got := srv.verifiedCookie(req("discord_user", ""), "discord_user"); got != "" {
 		t.Errorf("verifiedCookie(absent) = %q, want \"\"", got)
 	}
 }

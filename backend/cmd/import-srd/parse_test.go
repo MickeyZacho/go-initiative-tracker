@@ -14,6 +14,7 @@ const sample = `[{
 }]`
 
 func TestParseMonsters(t *testing.T) {
+	t.Parallel()
 	ms, err := parseMonsters([]byte(sample))
 	if err != nil {
 		t.Fatal(err)
@@ -38,6 +39,7 @@ func TestParseMonsters(t *testing.T) {
 }
 
 func TestParseMonstersRejectsMissingIndex(t *testing.T) {
+	t.Parallel()
 	if _, err := parseMonsters([]byte(`[{"name": "Nameless"}]`)); err == nil {
 		t.Fatal("expected error for record without index")
 	}

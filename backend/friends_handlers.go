@@ -18,7 +18,7 @@ type friendActionRequest struct {
 // apiFriendsHandler returns the caller's accepted friends.
 func (srv *server) apiFriendsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
 		return
@@ -38,7 +38,7 @@ func (srv *server) apiFriendsHandler(w http.ResponseWriter, r *http.Request) {
 // friend requests.
 func (srv *server) apiFriendRequestsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
 		return
@@ -70,7 +70,7 @@ func (srv *server) apiFriendRequestsHandler(w http.ResponseWriter, r *http.Reque
 // target must have logged into this app at least once (exist in users).
 func (srv *server) apiSendFriendRequestHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
 		return
@@ -114,7 +114,7 @@ func (srv *server) apiSendFriendRequestHandler(w http.ResponseWriter, r *http.Re
 // apiAcceptFriendHandler accepts a pending incoming request from the given user.
 func (srv *server) apiAcceptFriendHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
 		return
@@ -140,7 +140,7 @@ func (srv *server) apiAcceptFriendHandler(w http.ResponseWriter, r *http.Request
 // backs decline (incoming), cancel (outgoing), and unfriend.
 func (srv *server) apiRemoveFriendHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
 		return
@@ -196,7 +196,7 @@ func (srv *server) apiAddEncounterMemberHandler(w http.ResponseWriter, r *http.R
 		writeJSONError(w, http.StatusBadRequest, "encounter_id and user_id are required")
 		return
 	}
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
 		return

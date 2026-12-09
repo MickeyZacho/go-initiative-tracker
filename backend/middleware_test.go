@@ -13,8 +13,10 @@ import (
 // the one guarantee that holds for handlers which decode without their own
 // limit.
 func TestLoggingMiddlewareCapsRequestBody(t *testing.T) {
+	t.Parallel()
+	srv := newTestServer(t)
 	var readErr error
-	handler := loggingMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := srv.loggingMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, readErr = io.ReadAll(r.Body)
 	}))
 
@@ -30,8 +32,10 @@ func TestLoggingMiddlewareCapsRequestBody(t *testing.T) {
 
 // A normal-sized body still reaches the handler untouched.
 func TestLoggingMiddlewarePassesBodyThrough(t *testing.T) {
+	t.Parallel()
+	srv := newTestServer(t)
 	var got string
-	handler := loggingMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := srv.loggingMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Errorf("read: %v", err)

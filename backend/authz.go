@@ -30,7 +30,7 @@ func (srv *server) requireEncounterOwner(w http.ResponseWriter, r *http.Request,
 		writeJSONError(w, http.StatusInternalServerError, "Failed to load encounter")
 		return false
 	}
-	if enc.OwnerID != getDiscordIDFromRequest(r) {
+	if enc.OwnerID != srv.getDiscordIDFromRequest(r) {
 		writeJSONError(w, http.StatusForbidden, "You do not own this encounter")
 		return false
 	}
@@ -64,7 +64,7 @@ func (srv *server) resolveEncounterRole(w http.ResponseWriter, r *http.Request, 
 		writeJSONError(w, http.StatusInternalServerError, "Failed to load encounter")
 		return roleNone, false
 	}
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	if enc.OwnerID == discordID {
 		return roleOwner, true
 	}

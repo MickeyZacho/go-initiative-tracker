@@ -14,9 +14,9 @@ import (
 func (srv *server) apiMeHandler(w http.ResponseWriter, r *http.Request) {
 	// Both display cookies are signed at login too, so a client cannot forge a
 	// name/avatar for someone else (or invent one while logged out).
-	discordID := getDiscordIDFromRequest(r)
-	username := verifiedCookie(r, "discord_user")
-	avatar := verifiedCookie(r, "discord_avatar")
+	discordID := srv.getDiscordIDFromRequest(r)
+	username := srv.verifiedCookie(r, "discord_user")
+	avatar := srv.verifiedCookie(r, "discord_avatar")
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"loggedIn":  username != "" && discordID != "",
@@ -46,7 +46,7 @@ func (srv *server) discordLoginHandler(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   300, // 5 minutes
 		HttpOnly: true,
 	})
-	url := discordOAuthConfig.AuthCodeURL(state, oauth2.AccessTypeOffline)
+	url := srv.cfg.discordOAuth.AuthCodeURL(state, oauth2.AccessTypeOffline)
 	http.Redirect(w, r, url, http.StatusTemporaryRedirect)
 }
 
@@ -72,13 +72,13 @@ func (srv *server) discordCallbackHandler(w http.ResponseWriter, r *http.Request
 		Path:   "/",
 		MaxAge: -1,
 	})
-	token, err := discordOAuthConfig.Exchange(r.Context(), code)
+	token, err := srv.cfg.discordOAuth.Exchange(r.Context(), code)
 	if err != nil {
 		log.Printf("OAuth token exchange failed: %v", err)
 		http.Error(w, "Failed to exchange token: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	client := discordOAuthConfig.Client(r.Context(), token)
+	client := srv.cfg.discordOAuth.Client(r.Context(), token)
 	resp, err := client.Get("https://discord.com/api/users/@me")
 	if err != nil {
 		http.Error(w, "Failed to get user info: "+err.Error(), http.StatusInternalServerError)
@@ -104,26 +104,26 @@ func (srv *server) discordCallbackHandler(w http.ResponseWriter, r *http.Request
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     "discord_user",
-		Value:    signValue(displayName),
+		Value:    srv.signValue(displayName),
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   secureCookies,
+		Secure:   srv.cfg.secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     "discord_id",
-		Value:    signValue(userInfo.ID),
+		Value:    srv.signValue(userInfo.ID),
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   secureCookies,
+		Secure:   srv.cfg.secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     "discord_avatar",
-		Value:    signValue(userInfo.Avatar),
+		Value:    srv.signValue(userInfo.Avatar),
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   secureCookies,
+		Secure:   srv.cfg.secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -140,7 +140,7 @@ func (srv *server) discordCallbackHandler(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	http.Redirect(w, r, frontendURL, http.StatusSeeOther)
+	http.Redirect(w, r, srv.cfg.frontendURL, http.StatusSeeOther)
 }
 
 // logoutHandler clears the identity cookies. It is POST-only so that a
@@ -154,7 +154,7 @@ func (srv *server) logoutHandler(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   secureCookies,
+		Secure:   srv.cfg.secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
 	http.SetCookie(w, &http.Cookie{
@@ -163,7 +163,7 @@ func (srv *server) logoutHandler(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   secureCookies,
+		Secure:   srv.cfg.secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
 	http.SetCookie(w, &http.Cookie{
@@ -172,7 +172,7 @@ func (srv *server) logoutHandler(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   secureCookies,
+		Secure:   srv.cfg.secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
 	w.Header().Set("Content-Type", "application/json")

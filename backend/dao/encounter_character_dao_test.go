@@ -58,6 +58,7 @@ func orderedRows(ids ...int) *sqlmock.Rows {
 }
 
 func TestStartCombat_ActivatesTopOfInitiativeOrder(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -89,6 +90,7 @@ func TestStartCombat_ActivatesTopOfInitiativeOrder(t *testing.T) {
 }
 
 func TestStartCombat_NoCharactersErrorsAndRollsBack(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -110,6 +112,7 @@ func TestStartCombat_NoCharactersErrorsAndRollsBack(t *testing.T) {
 }
 
 func TestStartCombat_RollsBackWhenUpdateFails(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -132,6 +135,7 @@ func TestStartCombat_RollsBackWhenUpdateFails(t *testing.T) {
 }
 
 func TestAdvanceTurn_MovesToNextCombatant(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -164,6 +168,7 @@ func TestAdvanceTurn_MovesToNextCombatant(t *testing.T) {
 }
 
 func TestAdvanceTurn_WrapsFromLastToFirst(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -199,6 +204,7 @@ func TestAdvanceTurn_WrapsFromLastToFirst(t *testing.T) {
 }
 
 func TestAdvanceTurn_NoActiveStartsAtFirst(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -232,6 +238,7 @@ func TestAdvanceTurn_NoActiveStartsAtFirst(t *testing.T) {
 }
 
 func TestAdvanceTurn_NoCharactersErrorsAndRollsBack(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -252,6 +259,7 @@ func TestAdvanceTurn_NoCharactersErrorsAndRollsBack(t *testing.T) {
 }
 
 func TestSetActiveCharacter_ActivatesOneClearsRest(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -273,6 +281,7 @@ func TestSetActiveCharacter_ActivatesOneClearsRest(t *testing.T) {
 }
 
 func TestSetActiveCharacter_NotInEncounterErrorsAndRollsBack(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -296,6 +305,7 @@ func TestSetActiveCharacter_NotInEncounterErrorsAndRollsBack(t *testing.T) {
 }
 
 func TestSetActiveCharacter_RollsBackWhenClearFails(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -318,6 +328,7 @@ func TestSetActiveCharacter_RollsBackWhenClearFails(t *testing.T) {
 const setReactionQ = "UPDATE encounter_characters SET reaction_used = $1 WHERE encounter_id = $2 AND character_id = $3"
 
 func TestSetReactionUsed_UpdatesFlag(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -336,6 +347,7 @@ func TestSetReactionUsed_UpdatesFlag(t *testing.T) {
 }
 
 func TestSetReactionUsed_NotInEncounterErrors(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -356,6 +368,7 @@ func TestSetReactionUsed_NotInEncounterErrors(t *testing.T) {
 }
 
 func TestResetCombat_DeactivatesEveryone(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -377,6 +390,7 @@ func TestResetCombat_DeactivatesEveryone(t *testing.T) {
 }
 
 func TestAdvanceTurn_SingleCombatantStartsNewRoundEachTurn(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -407,6 +421,7 @@ func TestAdvanceTurn_SingleCombatantStartsNewRoundEachTurn(t *testing.T) {
 }
 
 func TestGetRound(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -427,6 +442,7 @@ func TestGetRound(t *testing.T) {
 }
 
 func TestAbilityModifier(t *testing.T) {
+	t.Parallel()
 	cases := map[int]int{1: -5, 7: -2, 8: -1, 9: -1, 10: 0, 11: 0, 12: 1, 14: 2, 15: 2, 20: 5}
 	for score, want := range cases {
 		if got := AbilityModifier(score); got != want {
@@ -436,6 +452,7 @@ func TestAbilityModifier(t *testing.T) {
 }
 
 func TestAddCharactersFromTemplate_LoneFirstCopyKeepsPlainName(t *testing.T) {
+	// Not parallel: swaps the package-level RollD20 seam.
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -475,6 +492,7 @@ func TestAddCharactersFromTemplate_LoneFirstCopyKeepsPlainName(t *testing.T) {
 }
 
 func TestAdvanceTurn_SkipsDownedNpcsButNotDownedPcs(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -509,6 +527,7 @@ func TestAdvanceTurn_SkipsDownedNpcsButNotDownedPcs(t *testing.T) {
 }
 
 func TestNextTurnIndex(t *testing.T) {
+	t.Parallel()
 	order := []turnSlot{{id: 1}, {id: 2, skipped: true}, {id: 3}}
 	cases := []struct {
 		current, want int
@@ -537,6 +556,7 @@ func TestNextTurnIndex(t *testing.T) {
 }
 
 func TestStartCombat_SkipsDownedNpcAtTop(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -564,6 +584,7 @@ func TestStartCombat_SkipsDownedNpcAtTop(t *testing.T) {
 }
 
 func TestAdvanceTurn_RevealsScheduledArrivalsAtNewRound(t *testing.T) {
+	// Not parallel: swaps the package-level RollD20 seam.
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -605,6 +626,7 @@ func TestAdvanceTurn_RevealsScheduledArrivalsAtNewRound(t *testing.T) {
 }
 
 func TestSetVisibility_HideSchedulesAndClearsTurn(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -627,6 +649,7 @@ func TestSetVisibility_HideSchedulesAndClearsTurn(t *testing.T) {
 }
 
 func TestSetVisibility_RevealNowRollsMissingInitiative(t *testing.T) {
+	// Not parallel: swaps the package-level RollD20 seam.
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -652,6 +675,7 @@ func TestSetVisibility_RevealNowRollsMissingInitiative(t *testing.T) {
 }
 
 func TestSetVisibility_RevealUnknownErrors(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -672,6 +696,7 @@ func TestSetVisibility_RevealUnknownErrors(t *testing.T) {
 }
 
 func TestStagingNormalize(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	if _, err := (Staging{RevealRound: &zero}).Normalize(); err == nil {
 		t.Error("reveal round 0 should be rejected")

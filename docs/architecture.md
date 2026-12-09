@@ -48,7 +48,8 @@ patterns do not match an `OPTIONS` preflight.
 | File(s) | Responsibility |
 | --- | --- |
 | `main.go` | Bootstrap: load `.env`, connect, run migrations, start the server |
-| `server.go` | The `server` value holding every DAO interface; `newServer(db)` is the only wiring point |
+| `server.go` | The `server` value holding every DAO interface plus the `config`; `newServer(db, cfg)` is the only wiring point |
+| `config.go` | `config` (frontend URL, CORS allow-list, Discord OAuth client, cookie secret, build version), `configFromEnv`, origin checks |
 | `routes.go` | The route table (method patterns → handler funcs) |
 | `authz.go` | `requireEncounterOwner`, `requireEncounterAccess`, `resolveEncounterRole`, `writeJSONError` |
 | `session.go`, `auth.go` | Cookies, Discord OAuth2 login/callback, `/me`, `/logout` |
@@ -60,10 +61,11 @@ patterns do not match an `OPTIONS` preflight.
 | `dao/` | One file per table/concern: **interface + impl + `NewXxxDAO(db)`** |
 
 Handlers are **methods on `server`** (`server.go`) and talk only to its DAO
-**interfaces**, never to `*sql.DB`. `newServer(db)` maps *one* database onto the
-DAO set, `newRouter(server)` registers the handler methods, and nothing
-handler-scoped lives in a package global. That is what lets each test build its
-own server over a `go-sqlmock` connection.
+**interfaces**, never to `*sql.DB`. `newServer(db, cfg)` maps *one* database and
+one `config` onto the server value, `newRouter(server)` registers the handler
+methods and its middleware, and nothing handler-scoped lives in a package
+global. That is what lets each test build its own server (and its own
+configuration) over a `go-sqlmock` connection.
 
 Anything that must be atomic — starting combat, advancing a turn, resetting
 combat — lives in the DAO layer inside a transaction
@@ -85,7 +87,8 @@ it.
 Discord OAuth2 (`GET /login/discord` → `GET /auth/discord/callback`) sets
 signed, HttpOnly cookies: `discord_user`, `discord_id`, `discord_avatar`. There
 is no JWT and no server-side session store — `getDiscordIDFromRequest` reads the
-cookie, and `verifiedCookie` rejects a forged name/avatar. `session.go` owns the
+cookie, and `verifiedCookie` rejects a forged name/avatar; both are methods on
+`server` and use the cookie secret from `server.cfg`. `session.go` owns the
 signing/verification; `SECURE_COOKIES=true` marks the cookies `Secure` in
 production, and the login flow keeps `state` in a short-lived cookie to defeat
 CSRF.
@@ -218,12 +221,14 @@ Theme preference persists per user: the palette is stored as a JSON blob on the
 `*server` over a fresh mock connection — `newFullMock(t)` returns `(mock,
 *server)` with all DAOs sharing that connection, so ordered expectations that span
 several DAOs (an access check, then a write) line up; `newTestServer(t)` does the
-same for handlers that reject before querying. There is no global DAO wiring and
-no shared test database, so the only cross-test state left is configuration
-(`frontendURL`) and the in-memory event hub.
-
-That ownership is what makes `t.Parallel()` safe once the configuration globals
-stop being mutated per test; no test opts in yet.
+same for handlers that reject before querying. Deployment config rides on the
+server too (`server.cfg`, see `config.go`), so a test that needs a different
+frontend URL, origin allow-list, OAuth client, cookie secret or build version
+copies `testConfig`, changes that one field and passes it to
+`newFullMockWithConfig` / `newTestServerWithConfig`. There is no global DAO or
+configuration state left, which is why handler tests (and almost every DAO test)
+opt into `t.Parallel()`; the exceptions are the handful of DAO tests that swap
+the package-level `RollD20` / `pickIndex` injection seams.
 
 **Frontend.** `vitest` covers the pure helpers in `src/lib/` plus `npm run lint`
 and `npx tsc -b`; there is no DOM testing setup, so component behaviour is

@@ -16,6 +16,7 @@ func newConditionMock(t *testing.T) (sqlmock.Sqlmock, *server) {
 }
 
 func TestAddConditionAllowsOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newConditionMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -33,6 +34,7 @@ func TestAddConditionAllowsOwner(t *testing.T) {
 }
 
 func TestAddConditionRejectsUnknownCondition(t *testing.T) {
+	t.Parallel()
 	// Validation happens before any DB access, so no mock expectations are set.
 	m, srv := newConditionMock(t)
 
@@ -46,6 +48,7 @@ func TestAddConditionRejectsUnknownCondition(t *testing.T) {
 }
 
 func TestAddConditionRejectsNonPositiveDuration(t *testing.T) {
+	t.Parallel()
 	m, srv := newConditionMock(t)
 
 	rr, req := postJSON("/encounters/conditions/add",
@@ -58,6 +61,7 @@ func TestAddConditionRejectsNonPositiveDuration(t *testing.T) {
 }
 
 func TestAddConditionRejectsNonOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newConditionMock(t)
 	// Encounter owned by dm1; caller is logged out, so access is denied and no
 	// condition is written.
@@ -73,6 +77,7 @@ func TestAddConditionRejectsNonOwner(t *testing.T) {
 }
 
 func TestAddExhaustionStoresLevel(t *testing.T) {
+	t.Parallel()
 	m, srv := newConditionMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -90,6 +95,7 @@ func TestAddExhaustionStoresLevel(t *testing.T) {
 }
 
 func TestAddExhaustionRequiresLevel(t *testing.T) {
+	t.Parallel()
 	m, srv := newConditionMock(t)
 
 	rr, req := postJSON("/encounters/conditions/add",
@@ -102,6 +108,7 @@ func TestAddExhaustionRequiresLevel(t *testing.T) {
 }
 
 func TestAddExhaustionRejectsOutOfRangeLevel(t *testing.T) {
+	t.Parallel()
 	m, srv := newConditionMock(t)
 
 	for _, body := range []string{
@@ -119,6 +126,7 @@ func TestAddExhaustionRejectsOutOfRangeLevel(t *testing.T) {
 // A level on a binary condition is rejected rather than silently dropped, so the
 // UI can never render something like "Prone 4".
 func TestAddConditionRejectsLevelOnBinaryCondition(t *testing.T) {
+	t.Parallel()
 	m, srv := newConditionMock(t)
 
 	rr, req := postJSON("/encounters/conditions/add",
@@ -131,6 +139,7 @@ func TestAddConditionRejectsLevelOnBinaryCondition(t *testing.T) {
 }
 
 func TestRemoveConditionAllowsOwner(t *testing.T) {
+	t.Parallel()
 	m, srv := newConditionMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -147,6 +156,7 @@ func TestRemoveConditionAllowsOwner(t *testing.T) {
 }
 
 func TestRemoveConditionNotFound(t *testing.T) {
+	t.Parallel()
 	m, srv := newConditionMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -163,6 +173,7 @@ func TestRemoveConditionNotFound(t *testing.T) {
 }
 
 func TestConditionCatalogReturnsList(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	rr, req := getReq("/encounters/conditions/catalog")
 	srv.apiConditionCatalogHandler(rr, req)
