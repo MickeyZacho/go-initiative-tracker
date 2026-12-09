@@ -171,7 +171,7 @@ func (srv *server) apiEncounterEventsHandler(w http.ResponseWriter, r *http.Requ
 		writeJSONError(w, http.StatusBadRequest, "Invalid encounter id")
 		return
 	}
-	if getDiscordIDFromRequest(r) != "" {
+	if srv.getDiscordIDFromRequest(r) != "" {
 		if !srv.requireEncounterAccess(w, r, encounterID) {
 			return
 		}

@@ -9,7 +9,7 @@ import (
 )
 
 func (srv *server) apiEncountersHandler(w http.ResponseWriter, r *http.Request) {
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	var data []dao.Encounter
 	var err error
 	if discordID != "" {
@@ -41,7 +41,7 @@ func (srv *server) apiSaveEncounterHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if enc.OwnerID == "" {
-		enc.OwnerID = getDiscordIDFromRequest(r)
+		enc.OwnerID = srv.getDiscordIDFromRequest(r)
 	}
 	newID, err := srv.encounterDAO.CreateEncounter(enc)
 	if err != nil {
@@ -65,7 +65,7 @@ func (srv *server) apiDeleteEncounterHandler(w http.ResponseWriter, r *http.Requ
 		writeJSONError(w, http.StatusBadRequest, "Invalid encounter id")
 		return
 	}
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
 		return

@@ -6,21 +6,13 @@ import (
 	"go-initiative-tracker/dao"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
 )
 
-// TestMain gives the package its cookie-signing secret. Handlers get their DAOs
-// from a per-test *server (see newFullMock) rather than package state, so there
-// is no shared database or DAO wiring to set up here.
-func TestMain(m *testing.M) {
-	initSessionSecret()
-	os.Exit(m.Run())
-}
-
 func TestIndexHandlerRedirects(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
@@ -33,6 +25,7 @@ func TestIndexHandlerRedirects(t *testing.T) {
 }
 
 func TestApiMeHandlerLoggedOut(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/me", nil)
 	rr := httptest.NewRecorder()
@@ -54,6 +47,7 @@ func TestApiMeHandlerLoggedOut(t *testing.T) {
 }
 
 func TestApiMeHandlerWrongMethod(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodPost, "/me", nil)
 	rr := httptest.NewRecorder()
@@ -66,6 +60,7 @@ func TestApiMeHandlerWrongMethod(t *testing.T) {
 }
 
 func TestSaveCharacterHandlerInvalidJSON(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodPost, "/save-character", bytes.NewBufferString("not json"))
 	req.Header.Set("Content-Type", "application/json")
@@ -79,6 +74,7 @@ func TestSaveCharacterHandlerInvalidJSON(t *testing.T) {
 }
 
 func TestSaveCharacterHandlerRejectsInvalidMaxHP(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	body, _ := json.Marshal(map[string]any{"name": "No HP", "maxHP": 0})
 	req := httptest.NewRequest(http.MethodPost, "/save-character", bytes.NewBuffer(body))
@@ -93,6 +89,7 @@ func TestSaveCharacterHandlerRejectsInvalidMaxHP(t *testing.T) {
 }
 
 func TestApiSaveEncounterHandlerRequiresName(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	body, _ := json.Marshal(map[string]any{"Name": "   "})
 	req := httptest.NewRequest(http.MethodPost, "/encounters/save", bytes.NewBuffer(body))
@@ -107,6 +104,7 @@ func TestApiSaveEncounterHandlerRequiresName(t *testing.T) {
 }
 
 func TestApiStartCombatHandlerWrongMethod(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/encounters/combat/start", nil)
 	rr := httptest.NewRecorder()
@@ -119,6 +117,7 @@ func TestApiStartCombatHandlerWrongMethod(t *testing.T) {
 }
 
 func TestGetAllCharacters(t *testing.T) {
+	t.Parallel()
 	mockDB, mockConn, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -145,6 +144,7 @@ func TestGetAllCharacters(t *testing.T) {
 }
 
 func TestGetSampleCharacters(t *testing.T) {
+	t.Parallel()
 	mockDB, mockConn, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -173,6 +173,7 @@ func TestGetSampleCharacters(t *testing.T) {
 }
 
 func TestGetAllEncounters(t *testing.T) {
+	t.Parallel()
 	mockDB, mockConn, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)

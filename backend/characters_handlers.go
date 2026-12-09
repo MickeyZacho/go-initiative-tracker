@@ -20,7 +20,7 @@ func (srv *server) fetchCharacters(r *http.Request, encounterID int) ([]dao.Char
 	if encounterID > 0 {
 		return srv.characterDAO.GetCharactersByEncounterID(encounterID)
 	}
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	if discordID != "" {
 		return srv.characterDAO.GetAllCharactersByOwner(discordID)
 	}
@@ -41,7 +41,7 @@ func (srv *server) apiCharactersHandler(w http.ResponseWriter, r *http.Request) 
 	// so require the caller to own or be a shared-edit member of it. Logged-out
 	// callers still fall through to the historical unscoped/owner-less behavior.
 	role := roleOwner
-	if encounterID > 0 && getDiscordIDFromRequest(r) != "" {
+	if encounterID > 0 && srv.getDiscordIDFromRequest(r) != "" {
 		var ok bool
 		if role, ok = srv.resolveEncounterRole(w, r, encounterID); !ok {
 			return
@@ -65,7 +65,7 @@ func (srv *server) apiCharactersHandler(w http.ResponseWriter, r *http.Request) 
 }
 
 func (srv *server) apiLibraryCharactersHandler(w http.ResponseWriter, r *http.Request) {
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	var data []dao.Character
 	var err error
 	if discordID != "" {
@@ -101,7 +101,7 @@ func (srv *server) apiSaveLibraryCharacterHandler(w http.ResponseWriter, r *http
 	// Ownership is always the authenticated caller; never trust an owner_id
 	// supplied in the request body. Logged-out visitors may not create or edit
 	// characters — they only get a read-only sample.
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be signed in to save characters")
 		return
@@ -141,7 +141,7 @@ func (srv *server) apiDeleteLibraryCharacterHandler(w http.ResponseWriter, r *ht
 		writeJSONError(w, http.StatusBadRequest, "Invalid character id")
 		return
 	}
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
 		return
@@ -196,7 +196,7 @@ func (srv *server) saveCharacterHandler(w http.ResponseWriter, r *http.Request) 
 	if char.TempHP < 0 {
 		char.TempHP = 0
 	}
-	discordID := getDiscordIDFromRequest(r)
+	discordID := srv.getDiscordIDFromRequest(r)
 
 	// Saving into an encounter requires access to that encounter. The DM can
 	// edit anything in it; players (members) may edit PCs but not NPCs, whose

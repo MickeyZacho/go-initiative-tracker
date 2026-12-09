@@ -6,6 +6,28 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"golang.org/x/oauth2"
+)
+
+// testSecret signs identity cookies in tests. It is never written after init, so
+// any number of parallel tests can sign and verify with it.
+var testSecret = []byte("test-secret")
+
+// testConfig is the configuration every test server starts with. A test that
+// needs a different frontend URL, CORS allow-list, OAuth client or secret copies
+// it, changes that one field and passes it to newFullMockWithConfig /
+// newTestServerWithConfig, so parallel tests never share mutable config.
+var testConfig = newConfig(
+	"http://frontend.test",
+	false,
+	&oauth2.Config{
+		ClientID:    "test-client",
+		RedirectURL: "http://localhost/auth/discord/callback",
+		Scopes:      []string{"identify"},
+		Endpoint:    discordEndpoint,
+	},
+	testSecret,
+	"test-build",
 )
 
 // Handlers reach the database only through their *server, so two servers must be
@@ -13,6 +35,7 @@ import (
 // the property that lets handler tests run concurrently (once they opt in with
 // t.Parallel()); it fails loudly if a DAO ever creeps back into a package global.
 func TestServersDoNotShareDatabaseState(t *testing.T) {
+	t.Parallel()
 	mockA, srvA := newFullMock(t)
 	mockB, srvB := newFullMock(t)
 
@@ -49,13 +72,14 @@ func TestServersDoNotShareDatabaseState(t *testing.T) {
 // newServer must fill every DAO field; a nil field would only show up at request
 // time as a panic, so pin it here.
 func TestNewServerWiresEveryDAO(t *testing.T) {
+	t.Parallel()
 	mockDB, m, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
 	}
 	defer mockDB.Close()
 
-	srv := newServer(mockDB)
+	srv := newServer(mockDB, testConfig)
 	if srv.characterDAO == nil ||
 		srv.encounterDAO == nil ||
 		srv.encounterCharacterDAO == nil ||

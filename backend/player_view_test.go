@@ -13,6 +13,7 @@ import (
 // the same thing; keep the two in sync.
 
 func TestHealthStatus(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		current, max int
@@ -39,6 +40,7 @@ func TestHealthStatus(t *testing.T) {
 }
 
 func TestRedactNpcsForPlayers(t *testing.T) {
+	t.Parallel()
 	chars := []dao.Character{
 		{ID: 1, Name: "Goblin", Type: "npc", ArmorClass: 15, ToHitModifier: 4, CurrentHP: 4, MaxHP: 10, TempHP: 2, Initiative: 12},
 		{ID: 2, Name: "Aria", Type: "pc", ArmorClass: 17, ToHitModifier: 6, CurrentHP: 4, MaxHP: 10, Initiative: 18},
@@ -65,6 +67,7 @@ func TestRedactNpcsForPlayers(t *testing.T) {
 }
 
 func TestDropHiddenForPlayers(t *testing.T) {
+	t.Parallel()
 	reveal := 3
 	chars := []dao.Character{
 		{ID: 1, Name: "Visible"},
@@ -80,6 +83,7 @@ func TestDropHiddenForPlayers(t *testing.T) {
 }
 
 func TestRedactLedgerForPlayers(t *testing.T) {
+	t.Parallel()
 	entries := []dao.EncounterLedgerEntry{
 		{ID: 1, ActorName: "Aria", ActorType: "pc", ActionType: "damage", HPChange: -7},
 		{ID: 2, ActorName: "Goblin 1", ActorType: "npc", ActionType: "damage", HPChange: -5},

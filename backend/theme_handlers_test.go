@@ -9,6 +9,7 @@ import (
 )
 
 func TestUserThemeGetLoggedOutIsNull(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	rr, req := getReq("/user/theme")
 	srv.apiUserThemeHandler(rr, req)
@@ -20,6 +21,7 @@ func TestUserThemeGetLoggedOutIsNull(t *testing.T) {
 }
 
 func TestUserThemeGetReturnsSaved(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectQuery("SELECT theme FROM users").WithArgs("u1").
 		WillReturnRows(sqlmock.NewRows([]string{"theme"}).AddRow(`{"borderRadius": 20}`))
@@ -34,6 +36,7 @@ func TestUserThemeGetReturnsSaved(t *testing.T) {
 }
 
 func TestUserThemeSave(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectExec("UPDATE users SET theme").WithArgs("u1", `{"spacing":6}`).
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -45,6 +48,7 @@ func TestUserThemeSave(t *testing.T) {
 }
 
 func TestUserThemeResetStoresNull(t *testing.T) {
+	t.Parallel()
 	m, srv := newFullMock(t)
 	m.ExpectExec("UPDATE users SET theme").WithArgs("u1", nil).
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -56,6 +60,7 @@ func TestUserThemeResetStoresNull(t *testing.T) {
 }
 
 func TestUserThemeSaveRejects(t *testing.T) {
+	t.Parallel()
 	_, srv := newFullMock(t)
 
 	rr, req := postJSON("/user/theme", `{"theme":{"spacing":6}}`)

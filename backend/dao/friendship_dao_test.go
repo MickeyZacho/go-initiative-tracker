@@ -8,6 +8,7 @@ import (
 )
 
 func TestSendRequest_InsertsWhenNoneExists(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -31,6 +32,7 @@ func TestSendRequest_InsertsWhenNoneExists(t *testing.T) {
 }
 
 func TestSendRequest_RejectsExistingPair(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -53,6 +55,7 @@ func TestSendRequest_RejectsExistingPair(t *testing.T) {
 }
 
 func TestAccept_ReportsWhetherRowUpdated(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -78,6 +81,7 @@ func TestAccept_ReportsWhetherRowUpdated(t *testing.T) {
 }
 
 func TestAreFriends_TrueWhenAcceptedRowExists(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -102,6 +106,7 @@ func TestAreFriends_TrueWhenAcceptedRowExists(t *testing.T) {
 }
 
 func TestListFriends_ResolvesOtherSide(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)

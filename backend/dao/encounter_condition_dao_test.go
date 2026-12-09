@@ -7,6 +7,7 @@ import (
 )
 
 func TestConditionAdd_UpsertsWithDuration(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -35,6 +36,7 @@ func TestConditionAdd_UpsertsWithDuration(t *testing.T) {
 }
 
 func TestConditionAdd_UntilRemovedPassesNilDuration(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -55,6 +57,7 @@ func TestConditionAdd_UntilRemovedPassesNilDuration(t *testing.T) {
 }
 
 func TestConditionRemove_ScopedToEncounter(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -78,6 +81,7 @@ func TestConditionRemove_ScopedToEncounter(t *testing.T) {
 }
 
 func TestConditionRemove_NoMatchReturnsFalse(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -103,6 +107,7 @@ func TestConditionRemove_NoMatchReturnsFalse(t *testing.T) {
 // Exhaustion upserts on the unique key, so raising a creature from level 2 to 3
 // is an UPDATE of the same row rather than a second exhaustion row.
 func TestConditionAdd_ExhaustionCarriesLevel(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
@@ -130,6 +135,7 @@ func TestConditionAdd_ExhaustionCarriesLevel(t *testing.T) {
 }
 
 func TestIsValidCondition(t *testing.T) {
+	t.Parallel()
 	if !IsValidCondition("Stunned") {
 		t.Errorf("Stunned should be valid")
 	}
@@ -142,6 +148,7 @@ func TestIsValidCondition(t *testing.T) {
 }
 
 func TestIsValidConditionLevel(t *testing.T) {
+	t.Parallel()
 	level := func(n int) *int { return &n }
 	cases := []struct {
 		name  string
@@ -167,6 +174,7 @@ func TestIsValidConditionLevel(t *testing.T) {
 // The catalog must tell the frontend which conditions are leveled; without
 // MaxLevel it cannot know to prompt for one.
 func TestConditionCatalogMarksExhaustionLeveled(t *testing.T) {
+	t.Parallel()
 	catalog := ConditionCatalog()
 	if len(catalog) != len(ValidConditions) {
 		t.Fatalf("catalog has %d entries, want %d", len(catalog), len(ValidConditions))
@@ -188,6 +196,7 @@ func TestConditionCatalogMarksExhaustionLeveled(t *testing.T) {
 }
 
 func TestConcentratingIsTrackable(t *testing.T) {
+	t.Parallel()
 	if !IsValidCondition("Concentrating") {
 		t.Fatal("Concentrating should be accepted so the DM can track who holds a spell")
 	}

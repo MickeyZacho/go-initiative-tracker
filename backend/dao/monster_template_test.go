@@ -7,6 +7,7 @@ import (
 )
 
 func TestUpsertImported_KeysOnSourceAndStoresDetails(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)

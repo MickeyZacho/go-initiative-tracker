@@ -24,6 +24,7 @@ func nextEvent(t *testing.T, ch chan eventRecord) eventRecord {
 }
 
 func TestEventHubDeliversToSubscriber(t *testing.T) {
+	t.Parallel()
 	h := newEventHub()
 	ch, _ := h.subscribe(7, 0)
 	defer h.unsubscribe(7, ch)
@@ -36,6 +37,7 @@ func TestEventHubDeliversToSubscriber(t *testing.T) {
 }
 
 func TestEventHubAssignsIncreasingIDs(t *testing.T) {
+	t.Parallel()
 	h := newEventHub()
 	ch, _ := h.subscribe(7, 0)
 	defer h.unsubscribe(7, ch)
@@ -51,6 +53,7 @@ func TestEventHubAssignsIncreasingIDs(t *testing.T) {
 }
 
 func TestEventHubIsolatesEncounters(t *testing.T) {
+	t.Parallel()
 	h := newEventHub()
 	ch, _ := h.subscribe(7, 0)
 	defer h.unsubscribe(7, ch)
@@ -67,6 +70,7 @@ func TestEventHubIsolatesEncounters(t *testing.T) {
 }
 
 func TestEventHubPublishDoesNotBlockOnFullSubscriber(t *testing.T) {
+	t.Parallel()
 	h := newEventHub()
 	ch, _ := h.subscribe(7, 0)
 	defer h.unsubscribe(7, ch)
@@ -89,6 +93,7 @@ func TestEventHubPublishDoesNotBlockOnFullSubscriber(t *testing.T) {
 }
 
 func TestEventHubUnsubscribeStopsDelivery(t *testing.T) {
+	t.Parallel()
 	h := newEventHub()
 	ch, _ := h.subscribe(7, 0)
 	h.unsubscribe(7, ch)
@@ -106,6 +111,7 @@ func TestEventHubUnsubscribeStopsDelivery(t *testing.T) {
 }
 
 func TestEventHubReplaysMissedEvents(t *testing.T) {
+	t.Parallel()
 	h := newEventHub()
 	ch, replay := h.subscribe(7, 0)
 	if len(replay) != 0 {
@@ -128,6 +134,7 @@ func TestEventHubReplaysMissedEvents(t *testing.T) {
 }
 
 func TestEventHubReplayCollapsesWhenClientFellBehindWindow(t *testing.T) {
+	t.Parallel()
 	h := newEventHub()
 	for range eventHistorySize + 5 {
 		h.publish(7, "combat")
@@ -145,6 +152,7 @@ func TestEventHubReplayCollapsesWhenClientFellBehindWindow(t *testing.T) {
 }
 
 func TestEventHubReplayIsEmptyWhenClientIsCurrent(t *testing.T) {
+	t.Parallel()
 	h := newEventHub()
 	h.publish(7, "combat")
 
@@ -159,6 +167,7 @@ func TestEventHubReplayIsEmptyWhenClientIsCurrent(t *testing.T) {
 // event, and asserts the client receives it as an SSE data frame. This exercises
 // the streaming path (flush + response controller) end to end.
 func TestApiEncounterEventsHandlerStreamsPublishedEvents(t *testing.T) {
+	t.Parallel()
 	app := newTestServer(t)
 	ts := httptest.NewServer(http.HandlerFunc(app.apiEncounterEventsHandler))
 	defer ts.Close()
@@ -236,6 +245,7 @@ func TestApiEncounterEventsHandlerStreamsPublishedEvents(t *testing.T) {
 // Last-Event-ID that is behind the stream and asserts the missed nudge is
 // replayed without waiting for a new publish.
 func TestApiEncounterEventsHandlerReplaysAfterReconnect(t *testing.T) {
+	t.Parallel()
 	// Publish two nudges for a dedicated encounter id before connecting.
 	events.publish(5151, "combat")
 	events.publish(5151, "character")
@@ -302,6 +312,7 @@ func TestApiEncounterEventsHandlerReplaysAfterReconnect(t *testing.T) {
 }
 
 func TestApiEncounterEventsHandlerWrongMethod(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodPost, "/encounters/events?encounter_id=1", nil)
 	rr := httptest.NewRecorder()
@@ -314,6 +325,7 @@ func TestApiEncounterEventsHandlerWrongMethod(t *testing.T) {
 }
 
 func TestApiEncounterEventsHandlerRequiresEncounterID(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/encounters/events", nil)
 	rr := httptest.NewRecorder()

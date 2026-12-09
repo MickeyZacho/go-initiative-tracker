@@ -6,14 +6,21 @@ import (
 	"testing"
 )
 
-func TestIsAllowedOrigin(t *testing.T) {
-	prevOrigins, prevLoopback := allowedOrigins, allowLoopbackOrigins
-	defer func() { allowedOrigins, allowLoopbackOrigins = prevOrigins, prevLoopback }()
+// configWithOrigins copies testConfig with a different CORS allow-list, so each
+// case gets its own server instead of mutating package globals.
+func configWithOrigins(origins map[string]bool, loopback bool) config {
+	cfg := testConfig
+	cfg.allowedOrigins = origins
+	cfg.allowLoopbackOrigins = loopback
+	return cfg
+}
 
+func TestIsAllowedOrigin(t *testing.T) {
+	t.Parallel()
 	// Production configuration: FRONTEND_URL is the only origin that gets CORS
 	// headers, even when a page served from the user's own machine asks.
-	allowedOrigins = map[string]bool{"https://tracker.example": true}
-	allowLoopbackOrigins = false
+	prod := newTestServerWithConfig(t, configWithOrigins(
+		map[string]bool{"https://tracker.example": true}, false))
 	for _, tc := range []struct {
 		origin string
 		want   bool
@@ -25,15 +32,15 @@ func TestIsAllowedOrigin(t *testing.T) {
 		{"https://evil.example", false},
 		{"", false},
 	} {
-		if got := isAllowedOrigin(tc.origin); got != tc.want {
+		if got := prod.isAllowedOrigin(tc.origin); got != tc.want {
 			t.Errorf("prod isAllowedOrigin(%q) = %v, want %v", tc.origin, got, tc.want)
 		}
 	}
 
 	// Development configuration: a loopback frontend accepts any loopback port,
 	// because Vite moves to 5174 (or 4173 for preview) when 5173 is taken.
-	allowedOrigins = map[string]bool{"http://localhost:5173": true}
-	allowLoopbackOrigins = true
+	dev := newTestServerWithConfig(t, configWithOrigins(
+		map[string]bool{"http://localhost:5173": true}, true))
 	for _, tc := range []struct {
 		origin string
 		want   bool
@@ -44,13 +51,14 @@ func TestIsAllowedOrigin(t *testing.T) {
 		{"http://localhost.evil.example:5173", false},
 		{"https://tracker.example", false},
 	} {
-		if got := isAllowedOrigin(tc.origin); got != tc.want {
+		if got := dev.isAllowedOrigin(tc.origin); got != tc.want {
 			t.Errorf("dev isAllowedOrigin(%q) = %v, want %v", tc.origin, got, tc.want)
 		}
 	}
 }
 
 func TestIsLoopbackURL(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		url  string
 		want bool
@@ -71,12 +79,11 @@ func TestIsLoopbackURL(t *testing.T) {
 // A cross-origin preflight from anywhere but the configured frontend must be
 // refused so a third-party page cannot read API responses.
 func TestPreflightRejectsDisallowedOrigin(t *testing.T) {
-	prevOrigins, prevLoopback := allowedOrigins, allowLoopbackOrigins
-	defer func() { allowedOrigins, allowLoopbackOrigins = prevOrigins, prevLoopback }()
-	allowedOrigins = map[string]bool{"https://tracker.example": true}
-	allowLoopbackOrigins = false
+	t.Parallel()
+	srv := newTestServerWithConfig(t, configWithOrigins(
+		map[string]bool{"https://tracker.example": true}, false))
 
-	handler := loggingMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := srv.loggingMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("handler ran for a preflight request")
 	}))
 
@@ -94,12 +101,11 @@ func TestPreflightRejectsDisallowedOrigin(t *testing.T) {
 }
 
 func TestPreflightEchoesAllowedOrigin(t *testing.T) {
-	prevOrigins, prevLoopback := allowedOrigins, allowLoopbackOrigins
-	defer func() { allowedOrigins, allowLoopbackOrigins = prevOrigins, prevLoopback }()
-	allowedOrigins = map[string]bool{"https://tracker.example": true}
-	allowLoopbackOrigins = false
+	t.Parallel()
+	srv := newTestServerWithConfig(t, configWithOrigins(
+		map[string]bool{"https://tracker.example": true}, false))
 
-	handler := loggingMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := srv.loggingMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("handler ran for a preflight request")
 	}))
 

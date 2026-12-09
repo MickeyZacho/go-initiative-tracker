@@ -10,6 +10,7 @@ import (
 )
 
 func TestNotFoundWrapsErrNoRows(t *testing.T) {
+	t.Parallel()
 	err := notFound(sql.ErrNoRows)
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
@@ -21,6 +22,7 @@ func TestNotFoundWrapsErrNoRows(t *testing.T) {
 }
 
 func TestNotFoundPassesOtherErrorsThrough(t *testing.T) {
+	t.Parallel()
 	boom := errors.New("boom")
 	if got := notFound(boom); got != boom {
 		t.Fatalf("notFound(boom) = %v, want boom untouched", got)
@@ -28,6 +30,7 @@ func TestNotFoundPassesOtherErrorsThrough(t *testing.T) {
 }
 
 func TestDuplicateKeyRecognisesUniqueViolation(t *testing.T) {
+	t.Parallel()
 	err := duplicateKey(&pq.Error{Code: "23505", Message: "duplicate key value violates unique constraint"})
 	if !errors.Is(err, ErrDuplicate) {
 		t.Fatalf("err = %v, want ErrDuplicate", err)
@@ -39,6 +42,7 @@ func TestDuplicateKeyRecognisesUniqueViolation(t *testing.T) {
 }
 
 func TestDuplicateKeyIgnoresOtherFailures(t *testing.T) {
+	t.Parallel()
 	for _, err := range []error{
 		&pq.Error{Code: "23503", Message: "foreign key violation"},
 		errors.New("connection reset"),
@@ -52,6 +56,7 @@ func TestDuplicateKeyIgnoresOtherFailures(t *testing.T) {
 // GetByID is the DAO call every access check funnels through, so it must report
 // a missing encounter as ErrNotFound rather than a raw sql.ErrNoRows.
 func TestEncounterGetByIDMissingIsErrNotFound(t *testing.T) {
+	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)

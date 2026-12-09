@@ -18,11 +18,13 @@ import (
 // truth for "which commit is this server running".
 var version = "dev"
 
-// resolveVersion returns the stamped version, or the embedded VCS revision as a
-// fallback, or "dev" when neither is available.
-func resolveVersion() string {
-	if version != "" && version != "dev" {
-		return version
+// resolveVersion returns the stamped build version, or the embedded VCS
+// revision as a fallback, or the stamped value ("dev") when neither is
+// available. The stamped value is supplied by the caller (config.buildVersion)
+// so this stays a pure function.
+func resolveVersion(stamped string) string {
+	if stamped != "" && stamped != "dev" {
+		return stamped
 	}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range info.Settings {
@@ -35,7 +37,7 @@ func resolveVersion() string {
 			}
 		}
 	}
-	return version
+	return stamped
 }
 
 // apiVersionHandler reports the backend build version as JSON: {"version": ...}.
@@ -43,6 +45,6 @@ func resolveVersion() string {
 func (srv *server) apiVersionHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{
-		"version": resolveVersion(),
+		"version": resolveVersion(srv.cfg.buildVersion),
 	})
 }

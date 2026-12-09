@@ -9,6 +9,7 @@ import (
 )
 
 func TestApiFriendsHandlerRequiresLogin(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/friends", nil)
 	rr := httptest.NewRecorder()
@@ -21,6 +22,7 @@ func TestApiFriendsHandlerRequiresLogin(t *testing.T) {
 }
 
 func TestApiSendFriendRequestHandlerWrongMethod(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/friends/request", nil)
 	rr := httptest.NewRecorder()
@@ -33,6 +35,7 @@ func TestApiSendFriendRequestHandlerWrongMethod(t *testing.T) {
 }
 
 func TestApiSendFriendRequestHandlerRequiresLogin(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	body, _ := json.Marshal(map[string]any{"username": "someone"})
 	req := httptest.NewRequest(http.MethodPost, "/friends/request", bytes.NewBuffer(body))
@@ -47,6 +50,7 @@ func TestApiSendFriendRequestHandlerRequiresLogin(t *testing.T) {
 }
 
 func TestApiAddEncounterMemberHandlerRequiresFields(t *testing.T) {
+	t.Parallel()
 	srv := newTestServer(t)
 	body, _ := json.Marshal(map[string]any{"encounter_id": 0, "user_id": ""})
 	req := httptest.NewRequest(http.MethodPost, "/encounters/members/add", bytes.NewBuffer(body))
