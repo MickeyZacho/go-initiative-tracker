@@ -6,8 +6,14 @@ import { useEffect, useRef } from "react";
 //
 // The EventSource is same-origin (via the /api Vite/Caddy proxy), so the Discord
 // session cookie is sent automatically and it reconnects on its own if dropped.
-// onChange is debounced so a burst of events (e.g. a quick action emits a
+// Refreshes are debounced so a burst of events (e.g. a quick action emits a
 // character + a ledger event) collapses into a single refresh.
+//
+// Both `onmessage` and `onopen` schedule a refresh. `onopen` covers the first
+// connect and every automatic reconnect, which is what recovers mutations that
+// were published while the browser was offline; the server also replays missed
+// events by id (via Last-Event-ID), and nudges are idempotent, so a redundant
+// refresh is harmless.
 export function useEncounterEvents(
 	encounterId: number,
 	onChange: () => void,
@@ -25,10 +31,15 @@ export function useEncounterEvents(
 		);
 
 		let debounce: ReturnType<typeof setTimeout> | undefined;
-		source.onmessage = () => {
+		// Coalesce a burst of nudges (and the nudge that may trail a reconnect)
+		// into a single refetch, so reconnect storms stay cheap.
+		const scheduleRefresh = () => {
 			if (debounce) clearTimeout(debounce);
 			debounce = setTimeout(() => onChangeRef.current(), 150);
 		};
+
+		source.onopen = scheduleRefresh;
+		source.onmessage = scheduleRefresh;
 
 		return () => {
 			if (debounce) clearTimeout(debounce);
