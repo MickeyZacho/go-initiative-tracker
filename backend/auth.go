@@ -16,15 +16,11 @@ func apiMeHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request method", http.StatusMethodNotAllowed)
 		return
 	}
-	username := ""
-	avatar := ""
+	// Both display cookies are signed at login too, so a client cannot forge a
+	// name/avatar for someone else (or invent one while logged out).
 	discordID := getDiscordIDFromRequest(r)
-	if cookie, err := r.Cookie("discord_user"); err == nil {
-		username = cookie.Value
-	}
-	if cookie, err := r.Cookie("discord_avatar"); err == nil {
-		avatar = cookie.Value
-	}
+	username := verifiedCookie(r, "discord_user")
+	avatar := verifiedCookie(r, "discord_avatar")
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"loggedIn":  username != "" && discordID != "",
@@ -112,7 +108,7 @@ func discordCallbackHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     "discord_user",
-		Value:    displayName,
+		Value:    signValue(displayName),
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   secureCookies,
@@ -128,7 +124,7 @@ func discordCallbackHandler(w http.ResponseWriter, r *http.Request) {
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     "discord_avatar",
-		Value:    userInfo.Avatar,
+		Value:    signValue(userInfo.Avatar),
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   secureCookies,

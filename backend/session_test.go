@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
 
 func TestSignVerifyRoundTrip(t *testing.T) {
 	sessionSecret = []byte("test-secret")
@@ -51,5 +56,38 @@ func TestVerifyRejectsForeignSecret(t *testing.T) {
 	sessionSecret = []byte("secret-b")
 	if _, ok := verifyValue(signed); ok {
 		t.Error("verifyValue accepted a token signed with a different secret")
+	}
+}
+
+func TestVerifiedCookie(t *testing.T) {
+	sessionSecret = []byte("test-secret")
+
+	req := func(name, value string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		if value != "" {
+			r.AddCookie(&http.Cookie{Name: name, Value: value})
+		}
+		return r
+	}
+
+	// A cookie this process signed reads back as its plain value.
+	if got := verifiedCookie(req("discord_user", signValue("Ada Lovelace")), "discord_user"); got != "Ada Lovelace" {
+		t.Errorf("verifiedCookie(signed) = %q, want %q", got, "Ada Lovelace")
+	}
+
+	// An unsigned value (a pre-signing cookie, or a hand-set one) is rejected.
+	if got := verifiedCookie(req("discord_user", "Mallory"), "discord_user"); got != "" {
+		t.Errorf("verifiedCookie(unsigned) = %q, want \"\"", got)
+	}
+
+	// Changing the value while keeping the original tag is rejected too.
+	value, tag, _ := strings.Cut(signValue("Ada"), "|")
+	if got := verifiedCookie(req("discord_user", "Mallory|"+tag), "discord_user"); got != "" {
+		t.Errorf("verifiedCookie(forged tag) = %q, want \"\" (value was %q)", got, value)
+	}
+
+	// A cookie that isn't there at all reads as "".
+	if got := verifiedCookie(req("discord_user", ""), "discord_user"); got != "" {
+		t.Errorf("verifiedCookie(absent) = %q, want \"\"", got)
 	}
 }

@@ -276,17 +276,7 @@ func waitForDB(db *sql.DB, attempts int, delay time.Duration) error {
 }
 
 func getDiscordIDFromRequest(r *http.Request) string {
-	cookie, err := r.Cookie("discord_id")
-	if err != nil {
-		return ""
-	}
-	// The cookie is HMAC-signed at login; a missing or forged signature is
-	// treated as logged-out so a caller can never spoof another user's id.
-	id, ok := verifyValue(cookie.Value)
-	if !ok {
-		return ""
-	}
-	return id
+	return verifiedCookie(r, "discord_id")
 }
 
 func indexHandler(w http.ResponseWriter, r *http.Request) {
