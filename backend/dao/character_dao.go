@@ -80,7 +80,7 @@ func (dao *characterDAOImpl) GetAllCharacters() ([]Character, error) {
 		}
 		characters = append(characters, c)
 	}
-	return characters, nil
+	return characters, rows.Err()
 }
 
 // GetSampleCharacters returns the unowned example characters (NPCs/monsters and
@@ -102,7 +102,7 @@ func (dao *characterDAOImpl) GetSampleCharacters() ([]Character, error) {
 		}
 		characters = append(characters, c)
 	}
-	return characters, nil
+	return characters, rows.Err()
 }
 
 func (dao *characterDAOImpl) GetCharacterByID(id int) (Character, error) {
@@ -260,7 +260,7 @@ func (dao *characterDAOImpl) GetAllCharactersByOwner(discordID string) ([]Charac
 		}
 		characters = append(characters, c)
 	}
-	return characters, nil
+	return characters, rows.Err()
 }
 
 // Get all characters for a given encounter and Discord user
@@ -280,5 +280,5 @@ func (dao *characterDAOImpl) GetCharactersByEncounterIDAndOwner(encounterID int,
 		}
 		characters = append(characters, c)
 	}
-	return characters, nil
+	return characters, rows.Err()
 }

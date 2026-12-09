@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"log"
+	"net/http"
 	"os"
 	"strings"
 )
@@ -57,4 +58,20 @@ func verifyValue(signed string) (string, bool) {
 		return "", false
 	}
 	return value, true
+}
+
+// verifiedCookie returns the value of one of the signed identity cookies
+// (discord_id, discord_user, discord_avatar), or "" when it is absent, unsigned,
+// or forged. Every identity cookie is signed at login, so callers can treat ""
+// as "not authenticated" and never have to distinguish the three cases.
+func verifiedCookie(r *http.Request, name string) string {
+	cookie, err := r.Cookie(name)
+	if err != nil {
+		return ""
+	}
+	value, ok := verifyValue(cookie.Value)
+	if !ok {
+		return ""
+	}
+	return value
 }

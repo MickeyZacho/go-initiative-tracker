@@ -1228,12 +1228,10 @@ func TestRemoveEncounterMemberOwner(t *testing.T) {
 // --- Auth (login / logout) --------------------------------------------------
 
 func TestLogoutClearsCookies(t *testing.T) {
-	rr, req := getReq("/logout")
+	rr, req := postJSON("/logout", "")
 	logoutHandler(rr, req)
 
-	if rr.Code != http.StatusSeeOther {
-		t.Fatalf("status = %d, want %d", rr.Code, http.StatusSeeOther)
-	}
+	assertStatus(t, rr, http.StatusOK)
 	cleared := map[string]bool{}
 	for _, c := range rr.Result().Cookies() {
 		if c.MaxAge < 0 && c.Value == "" {
@@ -1243,6 +1241,19 @@ func TestLogoutClearsCookies(t *testing.T) {
 	for _, name := range []string{"discord_user", "discord_id", "discord_avatar"} {
 		if !cleared[name] {
 			t.Errorf("expected cookie %q to be cleared", name)
+		}
+	}
+}
+
+// A cross-site GET must not be able to sign the user out.
+func TestLogoutRejectsGET(t *testing.T) {
+	rr, req := getReq("/logout")
+	logoutHandler(rr, req)
+
+	assertStatus(t, rr, http.StatusMethodNotAllowed)
+	for _, c := range rr.Result().Cookies() {
+		if c.MaxAge < 0 {
+			t.Errorf("GET /logout cleared cookie %q; it should be rejected", c.Name)
 		}
 	}
 }
