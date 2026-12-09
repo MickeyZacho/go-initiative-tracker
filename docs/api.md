@@ -199,14 +199,20 @@ redacted ledger — see [player view](player-view.md).
 The event stream carries idempotent nudges, not state:
 
 ```
+retry: 2000
+
+id: 17
 data: combat
 
+id: 18
 data: character
 ```
 
-with a `: ping` comment every 25 s. On any event (and on reconnect) the client
-re-fetches characters, ledger and round; bursts are debounced. The stream is
-in-memory and single-process — see
+with a `: ping` comment every 25 s. Every frame carries an `id`, so a client
+that reconnects with `Last-Event-ID` (the `EventSource` default) or
+`?last_event_id=N` is caught up on what it missed before live streaming resumes.
+On any event (and on reconnect) the client re-fetches characters, ledger and
+round; bursts are debounced. The stream is in-memory and single-process — see
 [architecture#realtime](architecture.md#realtime-the-sse-nudge-stream).
 
 ## Encounter members

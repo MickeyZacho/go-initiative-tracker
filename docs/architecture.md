@@ -111,15 +111,26 @@ keeps the wire format trivial and the ordering rules in one place (the server).
 - `eventHub` (`events.go`) is an in-memory pub/sub keyed by encounter id.
   `publish` is a non-blocking send into each subscriber's small buffered
   channel, so a stuck client can never block a mutation handler.
+- Every nudge carries an `id:` (a monotonic per-encounter counter) and the hub
+  keeps the last 32 per encounter. A reconnecting client sends `Last-Event-ID`
+  (the `EventSource` default) or `?last_event_id=` if it cannot set headers, and
+  the handler replays everything newer before streaming live; a client that fell
+  further behind than the retained window gets the single newest nudge once,
+  which is enough because nudges are idempotent. The stream opens with
+  `retry: 2000` so reconnects happen on a predictable ~2 s cadence.
 - The stream is long-lived: the handler clears the server's write deadline via
   `http.ResponseController` and sends a `: ping` comment every 25 s to stay
-  under Cloudflare's ~100 s idle timeout.
+  under Cloudflare's ~100 s idle timeout. It also sets `X-Accel-Buffering: no`
+  so buffering proxies forward frames immediately.
 - Caddy routes `/api/encounters/events*` with `flush_interval -1` so the proxy
   flushes each write instead of buffering it.
 - Access matches the characters endpoint: a logged-in caller must own or be a
   member of the encounter; logged-out callers keep the lenient read path.
 - Client side, [`useEncounterEvents`](../frontend/src/hooks/useEncounterEvents.ts)
-  debounces bursts into one refresh and relies on `EventSource` auto-reconnect.
+  debounces `onmessage` **and** `onopen` into one refresh, so a mutation that
+  happened while the tab was disconnected still reaches an up-to-date view on
+  reconnect. `EventSource` auto-reconnects; the debounce keeps a reconnect storm
+  from turning into a refetch storm.
 
 **Single process only.** The hub is in memory, so this works because exactly one
 backend instance runs. Running several replicas would need Postgres
