@@ -27,9 +27,11 @@ go run .                  # run server (needs DB_* env vars; loads ./.env if pre
 npm run dev     # Vite dev server on :5173
 npm run lint    # eslint
 npx tsc -b      # type-check
+npm run test    # vitest
 npm run build   # tsc -b && vite build
 ```
-> Node/npm/npx are only on PATH in the PowerShell tool here, not Bash.
+
+Node/npm/npx are on PATH in this environment's Bash (verified).
 
 **Full dev stack (recommended):** `docker compose -f docker-compose.dev.yml up --build`
 brings up Postgres (seeded from `start.sql`), the backend with `air` hot reload, and
@@ -43,11 +45,12 @@ command sets above on every push/PR to `main`.
 the server. The frontend calls everything under `/api/...`, and the Vite proxy
 (`vite.config.ts`) strips `/api` before forwarding to the backend. So a frontend
 `/api/characters` hits the backend's `/characters`. Keep this in mind when adding
-routes: register at root in `backend/main.go`, call with `/api` from the frontend.
+routes: register at root in `backend/routes.go` (Go 1.22 method patterns), call
+with `/api` from the frontend.
 
-**Backend layering.** `backend/main.go` holds routing, CORS middleware
-(`loggingMiddleware`) and bootstrap; handlers live in topic files
-(`*_handlers.go`, `auth.go`). Data access is isolated in
+**Backend layering.** `backend/main.go` holds bootstrap and the CORS/body-cap/
+panic middleware (`loggingMiddleware`); `backend/routes.go` holds the route table;
+handlers live in topic files (`*_handlers.go`, `auth.go`). Data access is isolated in
 `backend/dao/` — one file per table/concern, each exposing an **interface + impl +
 `NewXxxDAO(db)` constructor**. Handlers talk only to DAO interfaces (package-level
 vars wired in `initializeApp`). Combat ordering/turn logic lives in the DAO layer
@@ -72,7 +75,8 @@ by `SECURE_COOKIES=true`.
 **Frontend.** `App.tsx` routes with `react-router-dom` (`/characters`,
 `/encounters`, `/combat/:encounterId`, `/npcs`, `/friends`). Components in `src/components/`,
 data-fetching in `src/hooks/` (`useCharacters`, `useEncounters`, `useCombatLog`,
-`useNpcTemplates`). All network calls go through `src/lib/http.ts`
+`useNpcTemplates`; the combat screen is split into `useCombatSetup` (data + SSE)
+and `useCombatActions` (mutations)). All network calls go through `src/lib/http.ts`
 (`apiGet`/`apiGetArray`/`apiPost`), which sends `credentials: "include"` (for the
 Discord cookie) and enforces the `{ status: "success", message? }` envelope that
 mutation endpoints return. Uses the React Compiler (babel plugin) — avoid manual
@@ -80,7 +84,8 @@ mutation endpoints return. Uses the React Compiler (babel plugin) — avoid manu
 
 **Database.** Schema + seed data in `start.sql` (tables: `users`, `npc_templates`,
 `characters`, `encounters`, `encounter_ledger`, `encounter_characters`,
-`encounter_users`). Postgres containers auto-load it via
+`encounter_users`, `encounter_character_conditions`; `friendships` and later
+columns come from the migrations). Postgres containers auto-load it via
 `/docker-entrypoint-initdb.d`; for manual setup, `psql -f start.sql`.
 
 **Migrations.** `start.sql` is the baseline that seeds a *fresh* database only
@@ -94,6 +99,11 @@ migration. Write them defensively (`ADD COLUMN IF NOT EXISTS`) so they no-op on
 databases that already have the change. goose tracks applied versions in
 `goose_db_version`.
 
+Deeper references live in `docs/`: `architecture.md` (request path, layering,
+SSE, migrations, testing), `api.md` (endpoint/status reference) and
+`player-view.md` (member redaction + hidden combatants). Keep those in sync when
+behaviour changes; keep this file as the concise agent guide.
+
 ## Testing
 
 Backend tests use `httptest` for handlers and **go-sqlmock** for the DAO layer (no
@@ -101,7 +111,7 @@ real DB). `TestMain` in `main_test.go` installs a shared mock `db` and calls
 `initializeApp` (which runs no queries). Handler tests swap the DAOs onto a fresh
 sqlmock with `newFullMock` / `newEncounterMock` and set ordered expectations.
 Frontend unit tests use vitest (`npm test`); the frontend CI gate is lint +
-`tsc -b` + build.
+`tsc -b` + `npm run test` + build.
 
 ## Configuration
 
