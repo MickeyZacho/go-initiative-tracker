@@ -16,18 +16,18 @@ import (
 // characters). With no encounter it falls back to the caller's own library, or
 // all characters when logged out. It holds no server-side state, so concurrent
 // requests never see each other's selection.
-func fetchCharacters(r *http.Request, encounterID int) ([]dao.Character, error) {
+func (srv *server) fetchCharacters(r *http.Request, encounterID int) ([]dao.Character, error) {
 	if encounterID > 0 {
-		return characterDAO.GetCharactersByEncounterID(encounterID)
+		return srv.characterDAO.GetCharactersByEncounterID(encounterID)
 	}
 	discordID := getDiscordIDFromRequest(r)
 	if discordID != "" {
-		return characterDAO.GetAllCharactersByOwner(discordID)
+		return srv.characterDAO.GetAllCharactersByOwner(discordID)
 	}
-	return characterDAO.GetSampleCharacters()
+	return srv.characterDAO.GetSampleCharacters()
 }
 
-func apiCharactersHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiCharactersHandler(w http.ResponseWriter, r *http.Request) {
 	encounterID := 0
 	if encounterIDRaw := r.URL.Query().Get("encounter_id"); encounterIDRaw != "" {
 		id, err := strconv.Atoi(encounterIDRaw)
@@ -43,11 +43,11 @@ func apiCharactersHandler(w http.ResponseWriter, r *http.Request) {
 	role := roleOwner
 	if encounterID > 0 && getDiscordIDFromRequest(r) != "" {
 		var ok bool
-		if role, ok = resolveEncounterRole(w, r, encounterID); !ok {
+		if role, ok = srv.resolveEncounterRole(w, r, encounterID); !ok {
 			return
 		}
 	}
-	characters, err := fetchCharacters(r, encounterID)
+	characters, err := srv.fetchCharacters(r, encounterID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to fetch characters")
 		return
@@ -64,14 +64,14 @@ func apiCharactersHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(characters)
 }
 
-func apiLibraryCharactersHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiLibraryCharactersHandler(w http.ResponseWriter, r *http.Request) {
 	discordID := getDiscordIDFromRequest(r)
 	var data []dao.Character
 	var err error
 	if discordID != "" {
-		data, err = characterDAO.GetAllCharactersByOwner(discordID)
+		data, err = srv.characterDAO.GetAllCharactersByOwner(discordID)
 	} else {
-		data, err = characterDAO.GetSampleCharacters()
+		data, err = srv.characterDAO.GetSampleCharacters()
 	}
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to fetch characters")
@@ -84,7 +84,7 @@ func apiLibraryCharactersHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(data)
 }
 
-func apiSaveLibraryCharacterHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiSaveLibraryCharacterHandler(w http.ResponseWriter, r *http.Request) {
 	var char dao.Character
 	if err := json.NewDecoder(r.Body).Decode(&char); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
@@ -108,14 +108,14 @@ func apiSaveLibraryCharacterHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	char.OwnerID = discordID
 	if char.ID == 0 {
-		newID, err := characterDAO.CreateCharacter(char)
+		newID, err := srv.characterDAO.CreateCharacter(char)
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, "Failed to create character")
 			return
 		}
 		char.ID = newID
 	} else {
-		updated, err := characterDAO.UpdateCharacterByOwner(char, discordID)
+		updated, err := srv.characterDAO.UpdateCharacterByOwner(char, discordID)
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, "Failed to update character")
 			return
@@ -129,7 +129,7 @@ func apiSaveLibraryCharacterHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"status": "success", "character": char})
 }
 
-func apiDeleteLibraryCharacterHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiDeleteLibraryCharacterHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID int `json:"id"`
 	}
@@ -146,7 +146,7 @@ func apiDeleteLibraryCharacterHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
-	deleted, err := characterDAO.DeleteCharacterByOwner(req.ID, discordID)
+	deleted, err := srv.characterDAO.DeleteCharacterByOwner(req.ID, discordID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to delete character")
 		return
@@ -159,7 +159,7 @@ func apiDeleteLibraryCharacterHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
 }
 
-func saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
 	log.Printf("Saving character...")
 	var payload struct {
 		dao.Character
@@ -202,7 +202,7 @@ func saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
 	// edit anything in it; players (members) may edit PCs but not NPCs, whose
 	// stats they can't even see, and may not add creatures to the roster.
 	if payload.EncounterID > 0 {
-		role, ok := resolveEncounterRole(w, r, payload.EncounterID)
+		role, ok := srv.resolveEncounterRole(w, r, payload.EncounterID)
 		if !ok {
 			return
 		}
@@ -211,7 +211,7 @@ func saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
 				writeJSONError(w, http.StatusForbidden, "Only the DM can add creatures to this encounter")
 				return
 			}
-			existing, err := characterDAO.GetCharacterByID(char.ID)
+			existing, err := srv.characterDAO.GetCharacterByID(char.ID)
 			if err != nil {
 				if errors.Is(err, dao.ErrNotFound) {
 					writeJSONError(w, http.StatusNotFound, "Character not found in this encounter")
@@ -244,7 +244,7 @@ func saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		char.OwnerID = discordID
-		newID, err := characterDAO.CreateCharacter(char)
+		newID, err := srv.characterDAO.CreateCharacter(char)
 		if err != nil {
 			log.Printf("Error creating character: %v", err)
 			writeJSONError(w, http.StatusInternalServerError, "Failed to create character")
@@ -253,10 +253,10 @@ func saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
 		char.ID = newID
 	case payload.EncounterID > 0:
 		// Editing a character through an encounter the caller has access to.
-		if prev, prevErr := encounterCharacterDAO.GetByEncounterAndCharacter(payload.EncounterID, char.ID); prevErr == nil {
+		if prev, prevErr := srv.encounterCharacterDAO.GetByEncounterAndCharacter(payload.EncounterID, char.ID); prevErr == nil {
 			previousHP, previousTemp = prev.CurrentHP, prev.TempHP
 		}
-		ownerID, updated, err := characterDAO.UpdateCharacterInEncounter(char, payload.EncounterID)
+		ownerID, updated, err := srv.characterDAO.UpdateCharacterInEncounter(char, payload.EncounterID)
 		if err != nil {
 			log.Printf("Error updating character: %v", err)
 			writeJSONError(w, http.StatusInternalServerError, "Failed to update character")
@@ -270,7 +270,7 @@ func saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
 	default:
 		// Library edit outside any encounter: caller must own the character.
 		char.OwnerID = discordID
-		updated, err := characterDAO.UpdateCharacterByOwner(char, discordID)
+		updated, err := srv.characterDAO.UpdateCharacterByOwner(char, discordID)
 		if err != nil {
 			log.Printf("Error updating character: %v", err)
 			writeJSONError(w, http.StatusInternalServerError, "Failed to update character")
@@ -297,7 +297,7 @@ func saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
 			encChar.Staging = staging
 			char.Hidden, char.RevealRound = staging.Hidden, staging.RevealRound
 		}
-		err = encounterCharacterDAO.Upsert(encChar)
+		err = srv.encounterCharacterDAO.Upsert(encChar)
 		if err != nil {
 			log.Printf("Error upserting encounter character: %v", err)
 			writeJSONError(w, http.StatusInternalServerError, "Failed to save encounter values")
@@ -311,14 +311,14 @@ func saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
 			before, after := previousHP+previousTemp, char.CurrentHP+char.TempHP
 			switch {
 			case after < before:
-				logCombatEvent(dao.EncounterLedgerInsert{
+				srv.logCombatEvent(dao.EncounterLedgerInsert{
 					EncounterID: payload.EncounterID,
 					ActorID:     char.ID,
 					ActionType:  "damage",
 					HPChange:    after - before,
 				})
 			case char.CurrentHP > previousHP:
-				logCombatEvent(dao.EncounterLedgerInsert{
+				srv.logCombatEvent(dao.EncounterLedgerInsert{
 					EncounterID: payload.EncounterID,
 					ActorID:     char.ID,
 					ActionType:  "heal",
@@ -337,7 +337,7 @@ func saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // Handler to add a character to the selected encounter
-func addCharacterToEncounterHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) addCharacterToEncounterHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	var req struct {
 		EncounterID int `json:"encounter_id"`
@@ -363,10 +363,10 @@ func addCharacterToEncounterHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The roster belongs to the DM.
-	if !requireEncounterOwner(w, r, encounterID) {
+	if !srv.requireEncounterOwner(w, r, encounterID) {
 		return
 	}
-	err = encounterDAO.AddCharacterToEncounter(encounterID, req.CharacterID, staging)
+	err = srv.encounterDAO.AddCharacterToEncounter(encounterID, req.CharacterID, staging)
 	if err != nil {
 		if errors.Is(err, dao.ErrDuplicate) {
 			writeJSONError(w, http.StatusConflict, "Character is already in this encounter")
@@ -380,7 +380,7 @@ func addCharacterToEncounterHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // Handler to remove a character from the selected encounter
-func removeCharacterFromEncounterHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) removeCharacterFromEncounterHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	var req struct {
 		EncounterID int `json:"encounter_id"`
@@ -400,10 +400,10 @@ func removeCharacterFromEncounterHandler(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	// The roster belongs to the DM.
-	if !requireEncounterOwner(w, r, encounterID) {
+	if !srv.requireEncounterOwner(w, r, encounterID) {
 		return
 	}
-	err := encounterDAO.RemoveCharacterFromEncounter(encounterID, req.CharacterID)
+	err := srv.encounterDAO.RemoveCharacterFromEncounter(encounterID, req.CharacterID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to remove character from encounter")
 		return

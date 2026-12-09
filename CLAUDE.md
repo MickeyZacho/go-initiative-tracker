@@ -52,8 +52,10 @@ with `/api` from the frontend.
 panic middleware (`loggingMiddleware`); `backend/routes.go` holds the route table;
 handlers live in topic files (`*_handlers.go`, `auth.go`). Data access is isolated in
 `backend/dao/` — one file per table/concern, each exposing an **interface + impl +
-`NewXxxDAO(db)` constructor**. Handlers talk only to DAO interfaces (package-level
-vars wired in `initializeApp`). Combat ordering/turn logic lives in the DAO layer
+`NewXxxDAO(db)` constructor**. Handlers are methods on `server`
+(`backend/server.go`), which owns the DAO interfaces: `newServer(db)` is the only
+wiring point and `newRouter(server)` registers the methods, so there is no
+package-level DAO state. Combat ordering/turn logic lives in the DAO layer
 (`encounter_character_dao.go`: `StartCombat`, `AdvanceTurn`, `ResetCombat` run inside
 transactions, ordering by `initiative DESC, character_id ASC`).
 
@@ -107,9 +109,11 @@ behaviour changes; keep this file as the concise agent guide.
 ## Testing
 
 Backend tests use `httptest` for handlers and **go-sqlmock** for the DAO layer (no
-real DB). `TestMain` in `main_test.go` installs a shared mock `db` and calls
-`initializeApp` (which runs no queries). Handler tests swap the DAOs onto a fresh
-sqlmock with `newFullMock` / `newEncounterMock` and set ordered expectations.
+real DB). There is no global DAO wiring and no shared test database: each handler
+test builds its own `*server` over a fresh sqlmock with `newFullMock` (all DAOs on
+one connection, so ordered expectations line up) or `newTestServer` (handlers that
+reject before any query), then calls `srv.someHandler(rr, req)`. Each test owning
+its server is what would make `t.Parallel()` safe; no test opts in yet.
 Frontend unit tests use vitest (`npm test`); the frontend CI gate is lint +
 `tsc -b` + `npm run test` + build.
 

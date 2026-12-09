@@ -159,13 +159,14 @@ func TestEventHubReplayIsEmptyWhenClientIsCurrent(t *testing.T) {
 // event, and asserts the client receives it as an SSE data frame. This exercises
 // the streaming path (flush + response controller) end to end.
 func TestApiEncounterEventsHandlerStreamsPublishedEvents(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(apiEncounterEventsHandler))
-	defer srv.Close()
+	app := newTestServer(t)
+	ts := httptest.NewServer(http.HandlerFunc(app.apiEncounterEventsHandler))
+	defer ts.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/encounters/events?encounter_id=4242", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/encounters/events?encounter_id=4242", nil)
 	if err != nil {
 		t.Fatalf("failed to build request: %v", err)
 	}
@@ -239,13 +240,14 @@ func TestApiEncounterEventsHandlerReplaysAfterReconnect(t *testing.T) {
 	events.publish(5151, "combat")
 	events.publish(5151, "character")
 
-	srv := httptest.NewServer(http.HandlerFunc(apiEncounterEventsHandler))
-	defer srv.Close()
+	app := newTestServer(t)
+	ts := httptest.NewServer(http.HandlerFunc(app.apiEncounterEventsHandler))
+	defer ts.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/encounters/events?encounter_id=5151", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/encounters/events?encounter_id=5151", nil)
 	if err != nil {
 		t.Fatalf("failed to build request: %v", err)
 	}
@@ -300,10 +302,11 @@ func TestApiEncounterEventsHandlerReplaysAfterReconnect(t *testing.T) {
 }
 
 func TestApiEncounterEventsHandlerWrongMethod(t *testing.T) {
+	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodPost, "/encounters/events?encounter_id=1", nil)
 	rr := httptest.NewRecorder()
 
-	newRouter().ServeHTTP(rr, req)
+	newRouter(srv).ServeHTTP(rr, req)
 
 	if rr.Code != http.StatusMethodNotAllowed {
 		t.Errorf("status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)
@@ -311,10 +314,11 @@ func TestApiEncounterEventsHandlerWrongMethod(t *testing.T) {
 }
 
 func TestApiEncounterEventsHandlerRequiresEncounterID(t *testing.T) {
+	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/encounters/events", nil)
 	rr := httptest.NewRecorder()
 
-	apiEncounterEventsHandler(rr, req)
+	srv.apiEncounterEventsHandler(rr, req)
 
 	if rr.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want %d", rr.Code, http.StatusBadRequest)

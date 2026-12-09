@@ -9,12 +9,13 @@ import (
 // The /version endpoint returns the resolved build version as JSON. It touches
 // no DB or DAO, so it needs no mock.
 func TestVersionHandlerReturnsVersion(t *testing.T) {
+	srv := newTestServer(t)
 	prev := version
 	version = "abc1234"
 	defer func() { version = prev }()
 
 	rr, req := getReq("/version")
-	apiVersionHandler(rr, req)
+	srv.apiVersionHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	if ct := rr.Header().Get("Content-Type"); ct != "application/json" {

@@ -8,16 +8,16 @@ import (
 	"strings"
 )
 
-func apiEncountersHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiEncountersHandler(w http.ResponseWriter, r *http.Request) {
 	discordID := getDiscordIDFromRequest(r)
 	var data []dao.Encounter
 	var err error
 	if discordID != "" {
 		// Include encounters the user owns and any they are a shared-edit member of.
-		data, err = encounterDAO.GetAccessibleEncounters(discordID)
+		data, err = srv.encounterDAO.GetAccessibleEncounters(discordID)
 	} else {
 		// Logged-out visitors only see public (owner-less) encounters.
-		data, err = encounterDAO.GetUnownedEncounters()
+		data, err = srv.encounterDAO.GetUnownedEncounters()
 	}
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to fetch encounters")
@@ -30,7 +30,7 @@ func apiEncountersHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(data)
 }
 
-func apiSaveEncounterHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiSaveEncounterHandler(w http.ResponseWriter, r *http.Request) {
 	var enc dao.Encounter
 	if err := json.NewDecoder(r.Body).Decode(&enc); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
@@ -43,7 +43,7 @@ func apiSaveEncounterHandler(w http.ResponseWriter, r *http.Request) {
 	if enc.OwnerID == "" {
 		enc.OwnerID = getDiscordIDFromRequest(r)
 	}
-	newID, err := encounterDAO.CreateEncounter(enc)
+	newID, err := srv.encounterDAO.CreateEncounter(enc)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to create encounter")
 		return
@@ -53,7 +53,7 @@ func apiSaveEncounterHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"status": "success", "encounter": enc})
 }
 
-func apiDeleteEncounterHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiDeleteEncounterHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID int `json:"id"`
 	}
@@ -70,7 +70,7 @@ func apiDeleteEncounterHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
-	deleted, err := encounterDAO.DeleteEncounterByOwner(req.ID, discordID)
+	deleted, err := srv.encounterDAO.DeleteEncounterByOwner(req.ID, discordID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to delete encounter")
 		return
@@ -83,7 +83,7 @@ func apiDeleteEncounterHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
 }
 
-func apiEncounterLedgerHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiEncounterLedgerHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	encounterIDRaw := r.URL.Query().Get("encounter_id")
 	encounterID, err := strconv.Atoi(encounterIDRaw)
@@ -91,12 +91,12 @@ func apiEncounterLedgerHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "Invalid encounter id")
 		return
 	}
-	role, ok := resolveEncounterRole(w, r, encounterID)
+	role, ok := srv.resolveEncounterRole(w, r, encounterID)
 	if !ok {
 		return
 	}
 
-	entries, err := encounterLedgerDAO.ListByEncounterID(encounterID, 50)
+	entries, err := srv.encounterLedgerDAO.ListByEncounterID(encounterID, 50)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to load encounter log")
 		return

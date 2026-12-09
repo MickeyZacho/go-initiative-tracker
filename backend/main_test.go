@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"go-initiative-tracker/dao"
-	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,32 +12,20 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 )
 
-// mock is the shared sqlmock bound to the package-level db. initializeApp only
-// wires up the DAOs now (no bootstrap queries), so tests that need query
-// expectations set them on their own mock connection.
-var mock sqlmock.Sqlmock
-
+// TestMain gives the package its cookie-signing secret. Handlers get their DAOs
+// from a per-test *server (see newFullMock) rather than package state, so there
+// is no shared database or DAO wiring to set up here.
 func TestMain(m *testing.M) {
-	var err error
-	db, mock, err = sqlmock.New()
-	if err != nil {
-		log.Fatalf("failed to create mock database: %v", err)
-	}
-	defer db.Close()
-
-	// initializeApp no longer loads any server-side state at startup; it just
-	// constructs the DAOs against db, so there are no queries to expect here.
 	initSessionSecret()
-	initializeApp(db)
-
 	os.Exit(m.Run())
 }
 
 func TestIndexHandlerRedirects(t *testing.T) {
+	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
 
-	indexHandler(rr, req)
+	srv.indexHandler(rr, req)
 
 	if rr.Code != http.StatusSeeOther {
 		t.Errorf("indexHandler status = %d, want %d", rr.Code, http.StatusSeeOther)
@@ -46,10 +33,11 @@ func TestIndexHandlerRedirects(t *testing.T) {
 }
 
 func TestApiMeHandlerLoggedOut(t *testing.T) {
+	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/me", nil)
 	rr := httptest.NewRecorder()
 
-	apiMeHandler(rr, req)
+	srv.apiMeHandler(rr, req)
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("apiMeHandler status = %d, want %d", rr.Code, http.StatusOK)
@@ -66,10 +54,11 @@ func TestApiMeHandlerLoggedOut(t *testing.T) {
 }
 
 func TestApiMeHandlerWrongMethod(t *testing.T) {
+	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodPost, "/me", nil)
 	rr := httptest.NewRecorder()
 
-	newRouter().ServeHTTP(rr, req)
+	newRouter(srv).ServeHTTP(rr, req)
 
 	if rr.Code != http.StatusMethodNotAllowed {
 		t.Errorf("apiMeHandler status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)
@@ -77,11 +66,12 @@ func TestApiMeHandlerWrongMethod(t *testing.T) {
 }
 
 func TestSaveCharacterHandlerInvalidJSON(t *testing.T) {
+	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodPost, "/save-character", bytes.NewBufferString("not json"))
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
 
-	saveCharacterHandler(rr, req)
+	srv.saveCharacterHandler(rr, req)
 
 	if rr.Code != http.StatusBadRequest {
 		t.Errorf("saveCharacterHandler status = %d, want %d", rr.Code, http.StatusBadRequest)
@@ -89,12 +79,13 @@ func TestSaveCharacterHandlerInvalidJSON(t *testing.T) {
 }
 
 func TestSaveCharacterHandlerRejectsInvalidMaxHP(t *testing.T) {
+	srv := newTestServer(t)
 	body, _ := json.Marshal(map[string]any{"name": "No HP", "maxHP": 0})
 	req := httptest.NewRequest(http.MethodPost, "/save-character", bytes.NewBuffer(body))
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
 
-	saveCharacterHandler(rr, req)
+	srv.saveCharacterHandler(rr, req)
 
 	if rr.Code != http.StatusBadRequest {
 		t.Errorf("saveCharacterHandler status = %d, want %d", rr.Code, http.StatusBadRequest)
@@ -102,12 +93,13 @@ func TestSaveCharacterHandlerRejectsInvalidMaxHP(t *testing.T) {
 }
 
 func TestApiSaveEncounterHandlerRequiresName(t *testing.T) {
+	srv := newTestServer(t)
 	body, _ := json.Marshal(map[string]any{"Name": "   "})
 	req := httptest.NewRequest(http.MethodPost, "/encounters/save", bytes.NewBuffer(body))
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
 
-	apiSaveEncounterHandler(rr, req)
+	srv.apiSaveEncounterHandler(rr, req)
 
 	if rr.Code != http.StatusBadRequest {
 		t.Errorf("apiSaveEncounterHandler status = %d, want %d", rr.Code, http.StatusBadRequest)
@@ -115,10 +107,11 @@ func TestApiSaveEncounterHandlerRequiresName(t *testing.T) {
 }
 
 func TestApiStartCombatHandlerWrongMethod(t *testing.T) {
+	srv := newTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/encounters/combat/start", nil)
 	rr := httptest.NewRecorder()
 
-	newRouter().ServeHTTP(rr, req)
+	newRouter(srv).ServeHTTP(rr, req)
 
 	if rr.Code != http.StatusMethodNotAllowed {
 		t.Errorf("apiStartCombatHandler status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)

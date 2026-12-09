@@ -40,7 +40,7 @@ func resolveVersion() string {
 
 // apiVersionHandler reports the backend build version as JSON: {"version": ...}.
 // Public and unauthenticated by design — it exposes only a short commit hash.
-func apiVersionHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiVersionHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{
 		"version": resolveVersion(),

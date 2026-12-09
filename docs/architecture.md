@@ -47,7 +47,8 @@ patterns do not match an `OPTIONS` preflight.
 
 | File(s) | Responsibility |
 | --- | --- |
-| `main.go` | Bootstrap: load `.env`, connect, run migrations, wire DAOs (`initializeApp`), start the server |
+| `main.go` | Bootstrap: load `.env`, connect, run migrations, start the server |
+| `server.go` | The `server` value holding every DAO interface; `newServer(db)` is the only wiring point |
 | `routes.go` | The route table (method patterns → handler funcs) |
 | `authz.go` | `requireEncounterOwner`, `requireEncounterAccess`, `resolveEncounterRole`, `writeJSONError` |
 | `session.go`, `auth.go` | Cookies, Discord OAuth2 login/callback, `/me`, `/logout` |
@@ -58,9 +59,11 @@ patterns do not match an `OPTIONS` preflight.
 | `migrations.go` | Embedded goose migrations, applied at startup |
 | `dao/` | One file per table/concern: **interface + impl + `NewXxxDAO(db)`** |
 
-Handlers talk only to DAO **interfaces** (package-level vars assigned in
-`initializeApp`), never to `*sql.DB`. That is what lets the tests swap in
-`go-sqlmock` without a database.
+Handlers are **methods on `server`** (`server.go`) and talk only to its DAO
+**interfaces**, never to `*sql.DB`. `newServer(db)` maps *one* database onto the
+DAO set, `newRouter(server)` registers the handler methods, and nothing
+handler-scoped lives in a package global. That is what lets each test build its
+own server over a `go-sqlmock` connection.
 
 Anything that must be atomic — starting combat, advancing a turn, resetting
 combat — lives in the DAO layer inside a transaction
@@ -211,14 +214,16 @@ Theme preference persists per user: the palette is stored as a JSON blob on the
 ## Testing
 
 **Backend.** Handler tests use `net/http/httptest`; DAO tests use
-`github.com/DATA-DOG/go-sqlmock` (no live database). `TestMain` in
-`main_test.go` installs a shared mock `db` and calls `initializeApp`, which runs
-no queries; handler tests then swap the package-level DAO vars onto a fresh mock
-with `newFullMock` / `newEncounterMock` and set ordered expectations.
+`github.com/DATA-DOG/go-sqlmock` (no live database). Handler tests build their own
+`*server` over a fresh mock connection — `newFullMock(t)` returns `(mock,
+*server)` with all DAOs sharing that connection, so ordered expectations that span
+several DAOs (an access check, then a write) line up; `newTestServer(t)` does the
+same for handlers that reject before querying. There is no global DAO wiring and
+no shared test database, so the only cross-test state left is configuration
+(`frontendURL`) and the in-memory event hub.
 
-Because handler tests mutate those package-level DAO vars, **`t.Parallel()` is
-unsafe in handler tests**. Adding it requires moving the DAOs onto a handler
-struct with constructor injection first.
+That ownership is what makes `t.Parallel()` safe once the configuration globals
+stop being mutated per test; no test opts in yet.
 
 **Frontend.** `vitest` covers the pure helpers in `src/lib/` plus `npm run lint`
 and `npx tsc -b`; there is no DOM testing setup, so component behaviour is

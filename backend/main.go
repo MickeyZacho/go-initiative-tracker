@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"go-initiative-tracker/dao"
 	"log"
 	"net/http"
 	"net/url"
@@ -21,14 +20,6 @@ import (
 )
 
 var db *sql.DB
-var characterDAO dao.CharacterDAO
-var npcTemplateDAO dao.NpcTemplateDAO
-var encounterCharacterDAO dao.EncounterCharacterDAO
-var encounterConditionDAO dao.EncounterConditionDAO
-var encounterLedgerDAO dao.EncounterLedgerDAO
-var encounterDAO dao.EncounterDAO
-var friendshipDAO dao.FriendshipDAO
-var userDAO dao.UserDAO
 var frontendURL string
 var allowedOrigins map[string]bool
 
@@ -88,17 +79,6 @@ var secureCookies bool
 // headroom while stopping a client from making the server buffer an unbounded
 // body. Handlers see a *http.MaxBytesError from their decoder past this limit.
 const maxRequestBodyBytes = 1 << 20
-
-func initializeApp(db *sql.DB) {
-	characterDAO = dao.NewCharacterDAO(db)
-	encounterDAO = dao.NewEncounterDAO(db)
-	encounterCharacterDAO = dao.NewEncounterCharacterDAO(db)
-	encounterConditionDAO = dao.NewEncounterConditionDAO(db)
-	encounterLedgerDAO = dao.NewEncounterLedgerDAO(db)
-	npcTemplateDAO = dao.NewNpcTemplateDAO(db)
-	friendshipDAO = dao.NewFriendshipDAO(db)
-	userDAO = dao.NewUserDAO(db)
-}
 
 func loggingMiddleware(next http.Handler) http.Handler {
 	log.Printf("Logging middleware initialized")
@@ -202,7 +182,9 @@ func main() {
 
 	log.Printf("Connected to database %s as user %s on host %s:%s", dbName, dbUser, dbHost, dbPort)
 
-	initializeApp(db)
+	// The DAO set lives on this server value; nothing handler-scoped is stored
+	// in package globals, so tests can build their own server per test.
+	app := newServer(db)
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -215,7 +197,7 @@ func main() {
 	// because the OAuth callback makes outbound calls to Discord.
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           newRouter(),
+		Handler:           newRouter(app),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -264,6 +246,6 @@ func getDiscordIDFromRequest(r *http.Request) string {
 	return verifiedCookie(r, "discord_id")
 }
 
-func indexHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) indexHandler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, frontendURL, http.StatusSeeOther)
 }

@@ -11,11 +11,11 @@ import (
 // record one is logged but never surfaced — it must not fail the action that
 // triggered it. Callers should invoke this before publishing the encounter
 // event so the live refetch observes the new entry.
-func logCombatEvent(entry dao.EncounterLedgerInsert) {
-	if encounterLedgerDAO == nil {
+func (srv *server) logCombatEvent(entry dao.EncounterLedgerInsert) {
+	if srv.encounterLedgerDAO == nil {
 		return
 	}
-	if _, err := encounterLedgerDAO.Create(entry); err != nil {
+	if _, err := srv.encounterLedgerDAO.Create(entry); err != nil {
 		log.Printf("combat log: failed to record %q event for encounter %d: %v",
 			entry.ActionType, entry.EncounterID, err)
 	}

@@ -20,8 +20,8 @@ func writeJSONError(w http.ResponseWriter, status int, message string) {
 // false when they do not. Callers should `return` immediately when it is false.
 // Ownership is a match between the encounter's owner_id and the signed
 // discord_id cookie, so logged-out callers ("") only own logged-out encounters.
-func requireEncounterOwner(w http.ResponseWriter, r *http.Request, encounterID int) bool {
-	enc, err := encounterDAO.GetByID(encounterID)
+func (srv *server) requireEncounterOwner(w http.ResponseWriter, r *http.Request, encounterID int) bool {
+	enc, err := srv.encounterDAO.GetByID(encounterID)
 	if err != nil {
 		if errors.Is(err, dao.ErrNotFound) {
 			writeJSONError(w, http.StatusNotFound, "Encounter not found")
@@ -54,8 +54,8 @@ const (
 // writing the appropriate error (404/403/500) and returning ok=false when the
 // caller has no access at all. Logged-out callers ("") only match logged-out
 // encounters, where they count as the owner, and are never members.
-func resolveEncounterRole(w http.ResponseWriter, r *http.Request, encounterID int) (encounterRole, bool) {
-	enc, err := encounterDAO.GetByID(encounterID)
+func (srv *server) resolveEncounterRole(w http.ResponseWriter, r *http.Request, encounterID int) (encounterRole, bool) {
+	enc, err := srv.encounterDAO.GetByID(encounterID)
 	if err != nil {
 		if errors.Is(err, dao.ErrNotFound) {
 			writeJSONError(w, http.StatusNotFound, "Encounter not found")
@@ -69,7 +69,7 @@ func resolveEncounterRole(w http.ResponseWriter, r *http.Request, encounterID in
 		return roleOwner, true
 	}
 	if discordID != "" {
-		isMember, err := encounterDAO.IsMember(encounterID, discordID)
+		isMember, err := srv.encounterDAO.IsMember(encounterID, discordID)
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, "Failed to check encounter access")
 			return roleNone, false
@@ -86,7 +86,7 @@ func resolveEncounterRole(w http.ResponseWriter, r *http.Request, encounterID in
 // shared surface (combat, ledger, conditions) — true when they own it or have
 // been added as a member. It writes the error response and returns false
 // otherwise; callers should `return` immediately when it is false.
-func requireEncounterAccess(w http.ResponseWriter, r *http.Request, encounterID int) bool {
-	_, ok := resolveEncounterRole(w, r, encounterID)
+func (srv *server) requireEncounterAccess(w http.ResponseWriter, r *http.Request, encounterID int) bool {
+	_, ok := srv.resolveEncounterRole(w, r, encounterID)
 	return ok
 }

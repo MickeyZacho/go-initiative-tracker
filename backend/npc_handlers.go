@@ -15,7 +15,7 @@ const (
 	maxTemplateSearchLimit     = 100
 )
 
-func apiNpcTemplatesHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiNpcTemplatesHandler(w http.ResponseWriter, r *http.Request) {
 	// GET /npcs/templates?q=&type=&size=&min_cr=&max_cr=&source=&sort=&limit=&offset=
 	// All optional; one page of results, app-made templates first.
 	qs := r.URL.Query()
@@ -47,7 +47,7 @@ func apiNpcTemplatesHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "sort must be name or cr")
 		return
 	}
-	templates, err := npcTemplateDAO.Search(f)
+	templates, err := srv.npcTemplateDAO.Search(f)
 	if err != nil {
 		fmt.Println(err)
 		writeJSONError(w, http.StatusInternalServerError, "Failed to fetch npc templates")
@@ -61,7 +61,7 @@ func apiNpcTemplatesHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/npcs/templates/save
-func apiSaveNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiSaveNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
 	var nt dao.NpcTemplate
 	if err := json.NewDecoder(r.Body).Decode(&nt); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
@@ -78,7 +78,7 @@ func apiSaveNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
 
 	if nt.ID > 0 {
 		// Update, but only if the caller owns the template.
-		updated, err := npcTemplateDAO.UpdateByOwner(nt, discordID)
+		updated, err := srv.npcTemplateDAO.UpdateByOwner(nt, discordID)
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, "Failed to update npc template")
 			return
@@ -93,7 +93,7 @@ func apiSaveNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Create new template
-	newID, err := npcTemplateDAO.Create(nt)
+	newID, err := srv.npcTemplateDAO.Create(nt)
 	if err != nil {
 		fmt.Println(nt)
 		fmt.Println(err)
@@ -106,7 +106,7 @@ func apiSaveNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/npcs/templates/delete
-func apiDeleteNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiDeleteNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID int `json:"id"`
 	}
@@ -118,7 +118,7 @@ func apiDeleteNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "Invalid npc template id")
 		return
 	}
-	deleted, err := npcTemplateDAO.DeleteByOwner(req.ID, getDiscordIDFromRequest(r))
+	deleted, err := srv.npcTemplateDAO.DeleteByOwner(req.ID, getDiscordIDFromRequest(r))
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Failed to delete npc template")
 		return
@@ -132,7 +132,7 @@ func apiDeleteNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/npcs/templates/create-character
-func apiCreateCharacterFromTemplateHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiCreateCharacterFromTemplateHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		TemplateID  int `json:"npc_template_id"`
 		EncounterID int `json:"encounter_id"`
@@ -167,11 +167,11 @@ func apiCreateCharacterFromTemplateHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	// Adding monsters is the DM's call.
-	if !requireEncounterOwner(w, r, req.EncounterID) {
+	if !srv.requireEncounterOwner(w, r, req.EncounterID) {
 		return
 	}
 
-	characters, err := npcTemplateDAO.AddCharactersToEncounterFromTemplate(req.TemplateID, req.EncounterID, req.Count, staging, req.GenerateNames)
+	characters, err := srv.npcTemplateDAO.AddCharactersToEncounterFromTemplate(req.TemplateID, req.EncounterID, req.Count, staging, req.GenerateNames)
 	if err != nil {
 		if errors.Is(err, dao.ErrNotFound) {
 			writeJSONError(w, http.StatusNotFound, "NPC template not found")
@@ -195,8 +195,8 @@ func parseOptFloat(s string) *float64 {
 }
 
 // GET /npcs/templates/facets: distinct creature types and sizes, for filters.
-func apiNpcTemplateFacetsHandler(w http.ResponseWriter, r *http.Request) {
-	facets, err := npcTemplateDAO.Facets()
+func (srv *server) apiNpcTemplateFacetsHandler(w http.ResponseWriter, r *http.Request) {
+	facets, err := srv.npcTemplateDAO.Facets()
 	if err != nil {
 		fmt.Println(err)
 		writeJSONError(w, http.StatusInternalServerError, "Failed to fetch npc template filters")

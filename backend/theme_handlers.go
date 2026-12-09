@@ -14,14 +14,14 @@ const maxThemeBytes = 32 << 10
 // GET works logged out too and returns a null theme, so the frontend can make
 // one call on load. The theme is stored as an opaque JSON object; the frontend
 // validates every field when it applies it.
-func apiUserThemeHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiUserThemeHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	discordID := getDiscordIDFromRequest(r)
 	switch r.Method {
 	case http.MethodGet:
 		var theme json.RawMessage
 		if discordID != "" {
-			raw, err := userDAO.GetTheme(discordID)
+			raw, err := srv.userDAO.GetTheme(discordID)
 			if err != nil {
 				writeJSONError(w, http.StatusInternalServerError, "Failed to load theme")
 				return
@@ -51,7 +51,7 @@ func apiUserThemeHandler(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "Theme must be a JSON object")
 			return
 		}
-		ok, err := userDAO.SetTheme(discordID, theme)
+		ok, err := srv.userDAO.SetTheme(discordID, theme)
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, "Failed to save theme")
 			return

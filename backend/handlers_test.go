@@ -16,30 +16,27 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// newFullMock swaps every package-level DAO for one backed by a single shared
-// sqlmock connection and returns the mock plus a restore func. Sharing one
-// connection lets ordered expectations that span multiple DAOs (e.g. an access
-// check on encounterDAO followed by a write on characterDAO) line up.
-func newFullMock(t *testing.T) (sqlmock.Sqlmock, func()) {
+// newFullMock returns a server whose DAOs all share one sqlmock connection,
+// plus that mock. Sharing one connection lets ordered expectations that span
+// several DAOs (e.g. an access check on encounterDAO followed by a write on
+// characterDAO) line up. The connection is closed when the test finishes, and
+// each test gets its own server, so nothing leaks between tests.
+func newFullMock(t *testing.T) (sqlmock.Sqlmock, *server) {
 	t.Helper()
 	mockDB, m, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("failed to open mock database: %v", err)
 	}
-	prevChar, prevEnc, prevEC, prevLedger, prevNpc, prevFriend, prevUser :=
-		characterDAO, encounterDAO, encounterCharacterDAO, encounterLedgerDAO, npcTemplateDAO, friendshipDAO, userDAO
-	characterDAO = dao.NewCharacterDAO(mockDB)
-	encounterDAO = dao.NewEncounterDAO(mockDB)
-	encounterCharacterDAO = dao.NewEncounterCharacterDAO(mockDB)
-	encounterLedgerDAO = dao.NewEncounterLedgerDAO(mockDB)
-	npcTemplateDAO = dao.NewNpcTemplateDAO(mockDB)
-	friendshipDAO = dao.NewFriendshipDAO(mockDB)
-	userDAO = dao.NewUserDAO(mockDB)
-	return m, func() {
-		characterDAO, encounterDAO, encounterCharacterDAO, encounterLedgerDAO, npcTemplateDAO, friendshipDAO, userDAO =
-			prevChar, prevEnc, prevEC, prevLedger, prevNpc, prevFriend, prevUser
-		mockDB.Close()
-	}
+	t.Cleanup(func() { mockDB.Close() })
+	return m, newServer(mockDB)
+}
+
+// newTestServer is newFullMock for handlers that reject before reaching the
+// database: the mock is still there, so an unexpected query fails the test.
+func newTestServer(t *testing.T) *server {
+	t.Helper()
+	_, srv := newFullMock(t)
+	return srv
 }
 
 // authed attaches the signed discord_id cookie so the request is treated as
@@ -74,6 +71,7 @@ func assertMet(t *testing.T, m sqlmock.Sqlmock) {
 // registered route once with a verb it does not accept. /user/theme is the one
 // exception: it routes GET and POST to one handler and answers the rest itself.
 func TestRouterRejectsWrongMethod(t *testing.T) {
+	srv := newTestServer(t)
 	cases := []struct{ method, path string }{
 		{http.MethodPost, "/"},
 
@@ -128,7 +126,7 @@ func TestRouterRejectsWrongMethod(t *testing.T) {
 		{http.MethodGet, "/logout"},
 	}
 
-	router := newRouter()
+	router := newRouter(srv)
 	for _, tc := range cases {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			req := httptest.NewRequest(tc.method, tc.path, nil)
@@ -149,9 +147,10 @@ func TestRouterRejectsWrongMethod(t *testing.T) {
 // The index redirect is registered as "GET /{$}", so it answers the root only;
 // any other path is a 404 instead of being swallowed by it.
 func TestRouterUnknownPathIsNotFound(t *testing.T) {
+	srv := newTestServer(t)
 	rr := httptest.NewRecorder()
 
-	newRouter().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/no-such-route", nil))
+	newRouter(srv).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/no-such-route", nil))
 
 	if rr.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want %d", rr.Code, http.StatusNotFound)
@@ -159,13 +158,14 @@ func TestRouterUnknownPathIsNotFound(t *testing.T) {
 }
 
 func TestRouterServesIndexAtRoot(t *testing.T) {
+	srv := newTestServer(t)
 	prev := frontendURL
 	frontendURL = "http://frontend.test"
 	defer func() { frontendURL = prev }()
 
 	rr := httptest.NewRecorder()
 
-	newRouter().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+	newRouter(srv).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
 
 	if rr.Code != http.StatusSeeOther {
 		t.Fatalf("status = %d, want %d", rr.Code, http.StatusSeeOther)
@@ -178,25 +178,26 @@ func TestRouterServesIndexAtRoot(t *testing.T) {
 // --- Payload validation (no DB) ---------------------------------------------
 
 func TestHandlersRejectInvalidJSON(t *testing.T) {
+	srv := newTestServer(t)
 	cases := []struct {
 		name string
 		h    http.HandlerFunc
 		path string
 	}{
-		{"save-character", saveCharacterHandler, "/save-character"},
-		{"add-character", addCharacterToEncounterHandler, "/add-character-to-encounter"},
-		{"remove-character", removeCharacterFromEncounterHandler, "/remove-character-from-encounter"},
-		{"encounters/save", apiSaveEncounterHandler, "/encounters/save"},
-		{"encounters/delete", apiDeleteEncounterHandler, "/encounters/delete"},
-		{"library/save", apiSaveLibraryCharacterHandler, "/characters/library/save"},
-		{"library/delete", apiDeleteLibraryCharacterHandler, "/characters/library/delete"},
-		{"combat/start", apiStartCombatHandler, "/encounters/combat/start"},
-		{"combat/set-active", apiSetActiveHandler, "/encounters/combat/set-active"},
-		{"npcs/save", apiSaveNpcTemplateHandler, "/npcs/templates/save"},
-		{"npcs/delete", apiDeleteNpcTemplateHandler, "/npcs/templates/delete"},
-		{"npcs/create-character", apiCreateCharacterFromTemplateHandler, "/npcs/templates/create-character"},
-		{"members/add", apiAddEncounterMemberHandler, "/encounters/members/add"},
-		{"members/remove", apiRemoveEncounterMemberHandler, "/encounters/members/remove"},
+		{"save-character", srv.saveCharacterHandler, "/save-character"},
+		{"add-character", srv.addCharacterToEncounterHandler, "/add-character-to-encounter"},
+		{"remove-character", srv.removeCharacterFromEncounterHandler, "/remove-character-from-encounter"},
+		{"encounters/save", srv.apiSaveEncounterHandler, "/encounters/save"},
+		{"encounters/delete", srv.apiDeleteEncounterHandler, "/encounters/delete"},
+		{"library/save", srv.apiSaveLibraryCharacterHandler, "/characters/library/save"},
+		{"library/delete", srv.apiDeleteLibraryCharacterHandler, "/characters/library/delete"},
+		{"combat/start", srv.apiStartCombatHandler, "/encounters/combat/start"},
+		{"combat/set-active", srv.apiSetActiveHandler, "/encounters/combat/set-active"},
+		{"npcs/save", srv.apiSaveNpcTemplateHandler, "/npcs/templates/save"},
+		{"npcs/delete", srv.apiDeleteNpcTemplateHandler, "/npcs/templates/delete"},
+		{"npcs/create-character", srv.apiCreateCharacterFromTemplateHandler, "/npcs/templates/create-character"},
+		{"members/add", srv.apiAddEncounterMemberHandler, "/encounters/members/add"},
+		{"members/remove", srv.apiRemoveEncounterMemberHandler, "/encounters/members/remove"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -213,85 +214,96 @@ func TestHandlersRejectInvalidJSON(t *testing.T) {
 }
 
 func TestSetActiveRejectsNonPositiveIDs(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := postJSON("/encounters/combat/set-active", `{"encounter_id":1,"character_id":0}`)
-	apiSetActiveHandler(rr, req)
+	srv.apiSetActiveHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestNextTurnRejectsMissingEncounterID(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := postJSON("/encounters/combat/next-turn", `{"encounter_id":0}`)
-	apiNextTurnHandler(rr, req)
+	srv.apiNextTurnHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestAddCharacterRequiresCharacterID(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := postJSON("/add-character-to-encounter", `{"encounter_id":1,"character_id":0}`)
-	addCharacterToEncounterHandler(rr, req)
+	srv.addCharacterToEncounterHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestAddCharacterRequiresEncounterID(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := postJSON("/add-character-to-encounter", `{"encounter_id":0,"character_id":5}`)
-	addCharacterToEncounterHandler(rr, req)
+	srv.addCharacterToEncounterHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestSaveLibraryCharacterRequiresName(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := postJSON("/characters/library/save", `{"Name":"  ","MaxHP":10}`)
-	apiSaveLibraryCharacterHandler(rr, req)
+	srv.apiSaveLibraryCharacterHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestSaveLibraryCharacterRejectsInvalidMaxHP(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := postJSON("/characters/library/save", `{"Name":"Rogue","MaxHP":0}`)
-	apiSaveLibraryCharacterHandler(rr, req)
+	srv.apiSaveLibraryCharacterHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestSaveNpcTemplateRequiresName(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := postJSON("/npcs/templates/save", `{"Name":"  "}`)
-	apiSaveNpcTemplateHandler(rr, req)
+	srv.apiSaveNpcTemplateHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestEncounterLedgerRejectsBadEncounterID(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := getReq("/encounters/ledger?encounter_id=abc")
-	apiEncounterLedgerHandler(rr, req)
+	srv.apiEncounterLedgerHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestEncounterMembersRejectsBadEncounterID(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := getReq("/encounters/members?encounter_id=0")
-	apiEncounterMembersHandler(rr, req)
+	srv.apiEncounterMembersHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestCreateCharacterFromTemplateValidation(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := postJSON("/npcs/templates/create-character", `{"npc_template_id":0,"encounter_id":1}`)
-	apiCreateCharacterFromTemplateHandler(rr, req)
+	srv.apiCreateCharacterFromTemplateHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 
 	rr, req = postJSON("/npcs/templates/create-character", `{"npc_template_id":2,"encounter_id":0}`)
-	apiCreateCharacterFromTemplateHandler(rr, req)
+	srv.apiCreateCharacterFromTemplateHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 // --- Auth requirements (no DB) ----------------------------------------------
 
 func TestHandlersRequireLogin(t *testing.T) {
+	srv := newTestServer(t)
 	cases := []struct {
 		name string
 		h    http.HandlerFunc
 		path string
 		body string
 	}{
-		{"friends", apiFriendsHandler, "/friends", ""},
-		{"friends/requests", apiFriendRequestsHandler, "/friends/requests", ""},
-		{"friends/accept", apiAcceptFriendHandler, "/friends/accept", `{"discord_id":"x"}`},
-		{"friends/remove", apiRemoveFriendHandler, "/friends/remove", `{"discord_id":"x"}`},
-		{"encounters/delete", apiDeleteEncounterHandler, "/encounters/delete", `{"id":1}`},
-		{"library/delete", apiDeleteLibraryCharacterHandler, "/characters/library/delete", `{"id":1}`},
-		{"members/add", apiAddEncounterMemberHandler, "/encounters/members/add", `{"encounter_id":1,"user_id":"f1"}`},
+		{"friends", srv.apiFriendsHandler, "/friends", ""},
+		{"friends/requests", srv.apiFriendRequestsHandler, "/friends/requests", ""},
+		{"friends/accept", srv.apiAcceptFriendHandler, "/friends/accept", `{"discord_id":"x"}`},
+		{"friends/remove", srv.apiRemoveFriendHandler, "/friends/remove", `{"discord_id":"x"}`},
+		{"encounters/delete", srv.apiDeleteEncounterHandler, "/encounters/delete", `{"id":1}`},
+		{"library/delete", srv.apiDeleteLibraryCharacterHandler, "/characters/library/delete", `{"id":1}`},
+		{"members/add", srv.apiAddEncounterMemberHandler, "/encounters/members/add", `{"encounter_id":1,"user_id":"f1"}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -311,54 +323,53 @@ func TestHandlersRequireLogin(t *testing.T) {
 }
 
 func TestFriendActionsRejectEmptyDiscordID(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := postJSON("/friends/accept", `{"discord_id":"  "}`)
 	authed(req, "u1")
-	apiAcceptFriendHandler(rr, req)
+	srv.apiAcceptFriendHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 
 	rr, req = postJSON("/friends/remove", `{"discord_id":""}`)
 	authed(req, "u1")
-	apiRemoveFriendHandler(rr, req)
+	srv.apiRemoveFriendHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestSendFriendRequestRejectsEmptyUsername(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := postJSON("/friends/request", `{"username":"   "}`)
 	authed(req, "u1")
-	apiSendFriendRequestHandler(rr, req)
+	srv.apiSendFriendRequestHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 // --- Combat happy paths & access --------------------------------------------
 
 func TestSetActiveRejectsNonOwner(t *testing.T) {
-	m, restore := newEncounterMock(t)
-	defer restore()
+	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 
 	rr, req := postJSON("/encounters/combat/set-active", `{"encounter_id":1,"character_id":7}`)
-	apiSetActiveHandler(rr, req)
+	srv.apiSetActiveHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusForbidden)
 	assertMet(t, m)
 }
 
 func TestSetActiveMissingEncounterIs404(t *testing.T) {
-	m, restore := newEncounterMock(t)
-	defer restore()
+	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(9).WillReturnError(sql.ErrNoRows)
 
 	rr, req := postJSON("/encounters/combat/set-active", `{"encounter_id":9,"character_id":7}`)
-	apiSetActiveHandler(rr, req)
+	srv.apiSetActiveHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusNotFound)
 	assertMet(t, m)
 }
 
 func TestSetActiveAllowsOwner(t *testing.T) {
-	m, restore := newEncounterMock(t)
-	defer restore()
+	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectBegin()
@@ -370,7 +381,7 @@ func TestSetActiveAllowsOwner(t *testing.T) {
 
 	rr, req := postJSON("/encounters/combat/set-active", `{"encounter_id":1,"character_id":7}`)
 	authed(req, "dm1")
-	apiSetActiveHandler(rr, req)
+	srv.apiSetActiveHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	var body struct {
@@ -387,8 +398,7 @@ func TestSetActiveAllowsOwner(t *testing.T) {
 }
 
 func TestSetActiveCharacterNotInEncounterIs404(t *testing.T) {
-	m, restore := newEncounterMock(t)
-	defer restore()
+	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectBegin()
@@ -401,15 +411,14 @@ func TestSetActiveCharacterNotInEncounterIs404(t *testing.T) {
 
 	rr, req := postJSON("/encounters/combat/set-active", `{"encounter_id":1,"character_id":999}`)
 	authed(req, "dm1")
-	apiSetActiveHandler(rr, req)
+	srv.apiSetActiveHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusNotFound)
 	assertMet(t, m)
 }
 
 func TestSetReactionAllowsOwner(t *testing.T) {
-	m, restore := newEncounterMock(t)
-	defer restore()
+	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectExec("UPDATE encounter_characters SET reaction_used").WithArgs(true, 1, 7).
@@ -417,7 +426,7 @@ func TestSetReactionAllowsOwner(t *testing.T) {
 
 	rr, req := postJSON("/encounters/combat/reaction", `{"encounter_id":1,"character_id":7,"reaction_used":true}`)
 	authed(req, "dm1")
-	apiSetReactionHandler(rr, req)
+	srv.apiSetReactionHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	var body struct {
@@ -434,8 +443,7 @@ func TestSetReactionAllowsOwner(t *testing.T) {
 }
 
 func TestSetReactionCharacterNotInEncounterIs404(t *testing.T) {
-	m, restore := newEncounterMock(t)
-	defer restore()
+	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectExec("UPDATE encounter_characters SET reaction_used").WithArgs(false, 1, 999).
@@ -443,15 +451,14 @@ func TestSetReactionCharacterNotInEncounterIs404(t *testing.T) {
 
 	rr, req := postJSON("/encounters/combat/reaction", `{"encounter_id":1,"character_id":999,"reaction_used":false}`)
 	authed(req, "dm1")
-	apiSetReactionHandler(rr, req)
+	srv.apiSetReactionHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusNotFound)
 	assertMet(t, m)
 }
 
 func TestNextTurnAllowsOwner(t *testing.T) {
-	m, restore := newEncounterMock(t)
-	defer restore()
+	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectBegin()
@@ -471,15 +478,14 @@ func TestNextTurnAllowsOwner(t *testing.T) {
 
 	rr, req := postJSON("/encounters/combat/next-turn", `{"encounter_id":1}`)
 	authed(req, "dm1")
-	apiNextTurnHandler(rr, req)
+	srv.apiNextTurnHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestStartCombatEmptyEncounterIs400(t *testing.T) {
-	m, restore := newEncounterMock(t)
-	defer restore()
+	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectBegin()
@@ -492,15 +498,14 @@ func TestStartCombatEmptyEncounterIs400(t *testing.T) {
 
 	rr, req := postJSON("/encounters/combat/start", `{"encounter_id":1}`)
 	authed(req, "dm1")
-	apiStartCombatHandler(rr, req)
+	srv.apiStartCombatHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusBadRequest)
 	assertMet(t, m)
 }
 
 func TestResetCombatAllowsOwner(t *testing.T) {
-	m, restore := newEncounterMock(t)
-	defer restore()
+	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectBegin()
@@ -512,15 +517,14 @@ func TestResetCombatAllowsOwner(t *testing.T) {
 
 	rr, req := postJSON("/encounters/combat/setup", `{"encounter_id":1}`)
 	authed(req, "dm1")
-	apiResetCombatHandler(rr, req)
+	srv.apiResetCombatHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestCombatStateReturnsRound(t *testing.T) {
-	m, restore := newEncounterMock(t)
-	defer restore()
+	m, srv := newEncounterMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectQuery("SELECT round FROM encounters").WithArgs(1).
@@ -528,7 +532,7 @@ func TestCombatStateReturnsRound(t *testing.T) {
 
 	rr, req := getReq("/encounters/combat/state?encounter_id=1")
 	authed(req, "dm1")
-	apiCombatStateHandler(rr, req)
+	srv.apiCombatStateHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	var body struct {
@@ -544,16 +548,16 @@ func TestCombatStateReturnsRound(t *testing.T) {
 }
 
 func TestCombatStateRejectsBadEncounterID(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := getReq("/encounters/combat/state?encounter_id=abc")
-	apiCombatStateHandler(rr, req)
+	srv.apiCombatStateHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 // --- Encounters CRUD --------------------------------------------------------
 
 func TestEncountersListLoggedOutReturnsOnlyUnowned(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	// Logged-out visitors only see owner-less encounters.
 	m.ExpectQuery("owner_id IS NULL OR owner_id = ''").WillReturnRows(
 		sqlmock.NewRows([]string{"id", "name", "owner_id", "description"}).
@@ -561,48 +565,45 @@ func TestEncountersListLoggedOutReturnsOnlyUnowned(t *testing.T) {
 	)
 
 	rr, req := getReq("/encounters")
-	apiEncountersHandler(rr, req)
+	srv.apiEncountersHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestSaveEncounterCreates(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("INSERT INTO encounters").WithArgs("Goblins", "", "").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(9))
 
 	rr, req := postJSON("/encounters/save", `{"Name":"Goblins"}`)
-	apiSaveEncounterHandler(rr, req)
+	srv.apiSaveEncounterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestDeleteEncounterOwner(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectExec("DELETE FROM encounters").WithArgs(1, "dm1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	rr, req := postJSON("/encounters/delete", `{"id":1}`)
 	authed(req, "dm1")
-	apiDeleteEncounterHandler(rr, req)
+	srv.apiDeleteEncounterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestDeleteEncounterNonOwnerForbidden(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectExec("DELETE FROM encounters").WithArgs(1, "someone").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	rr, req := postJSON("/encounters/delete", `{"id":1}`)
 	authed(req, "someone")
-	apiDeleteEncounterHandler(rr, req)
+	srv.apiDeleteEncounterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusForbidden)
 	assertMet(t, m)
@@ -611,8 +612,7 @@ func TestDeleteEncounterNonOwnerForbidden(t *testing.T) {
 // --- Characters -------------------------------------------------------------
 
 func TestCharactersListLoggedOut(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("SELECT id, name, armor_class").WillReturnRows(
 		sqlmock.NewRows([]string{
 			"id", "name", "armor_class", "to_hit_modifier", "max_hp",
@@ -621,21 +621,21 @@ func TestCharactersListLoggedOut(t *testing.T) {
 	)
 
 	rr, req := getReq("/characters")
-	apiCharactersHandler(rr, req)
+	srv.apiCharactersHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestCharactersListBadEncounterID(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := getReq("/characters?encounter_id=-1")
-	apiCharactersHandler(rr, req)
+	srv.apiCharactersHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestAddCharacterAllowsOwner(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectExec("INSERT INTO encounter_characters").WithArgs(1, 5, false, nil).
@@ -643,15 +643,14 @@ func TestAddCharacterAllowsOwner(t *testing.T) {
 
 	rr, req := postJSON("/add-character-to-encounter", `{"encounter_id":1,"character_id":5}`)
 	authed(req, "dm1")
-	addCharacterToEncounterHandler(rr, req)
+	srv.addCharacterToEncounterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestAddCharacterDuplicateConflict(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectExec("INSERT INTO encounter_characters").WithArgs(1, 5, false, nil).
@@ -659,7 +658,7 @@ func TestAddCharacterDuplicateConflict(t *testing.T) {
 
 	rr, req := postJSON("/add-character-to-encounter", `{"encounter_id":1,"character_id":5}`)
 	authed(req, "dm1")
-	addCharacterToEncounterHandler(rr, req)
+	srv.addCharacterToEncounterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusConflict)
 	assertMet(t, m)
@@ -668,8 +667,7 @@ func TestAddCharacterDuplicateConflict(t *testing.T) {
 // A database failure that is not a unique violation must not masquerade as a
 // conflict; the caller gets a 500.
 func TestAddCharacterDatabaseErrorIs500(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectExec("INSERT INTO encounter_characters").WithArgs(1, 5, false, nil).
@@ -677,15 +675,14 @@ func TestAddCharacterDatabaseErrorIs500(t *testing.T) {
 
 	rr, req := postJSON("/add-character-to-encounter", `{"encounter_id":1,"character_id":5}`)
 	authed(req, "dm1")
-	addCharacterToEncounterHandler(rr, req)
+	srv.addCharacterToEncounterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusInternalServerError)
 	assertMet(t, m)
 }
 
 func TestRemoveCharacterAllowsOwner(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectExec("DELETE FROM encounter_characters").WithArgs(1, 5).
@@ -693,63 +690,58 @@ func TestRemoveCharacterAllowsOwner(t *testing.T) {
 
 	rr, req := postJSON("/remove-character-from-encounter", `{"encounter_id":1,"character_id":5}`)
 	authed(req, "dm1")
-	removeCharacterFromEncounterHandler(rr, req)
+	srv.removeCharacterFromEncounterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestSaveLibraryCharacterCreates(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("INSERT INTO characters").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(11))
 
 	rr, req := postJSON("/characters/library/save", `{"Name":"Rogue","MaxHP":8}`)
 	authed(req, "u1")
-	apiSaveLibraryCharacterHandler(rr, req)
+	srv.apiSaveLibraryCharacterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestSaveLibraryCharacterLoggedOutRejected(t *testing.T) {
-	_, restore := newFullMock(t)
-	defer restore()
+	_, srv := newFullMock(t)
 
 	rr, req := postJSON("/characters/library/save", `{"Name":"Rogue","MaxHP":8}`)
-	apiSaveLibraryCharacterHandler(rr, req)
+	srv.apiSaveLibraryCharacterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusUnauthorized)
 }
 
 func TestSaveCharacterLoggedOutRejected(t *testing.T) {
-	_, restore := newFullMock(t)
-	defer restore()
+	_, srv := newFullMock(t)
 
 	rr, req := postJSON("/save-character", `{"Name":"Rogue","MaxHP":8}`)
-	saveCharacterHandler(rr, req)
+	srv.saveCharacterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusUnauthorized)
 }
 
 func TestDeleteLibraryCharacterOwner(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectExec("DELETE FROM characters").WithArgs(5, "u1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	rr, req := postJSON("/characters/library/delete", `{"id":5}`)
 	authed(req, "u1")
-	apiDeleteLibraryCharacterHandler(rr, req)
+	srv.apiDeleteLibraryCharacterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestLibraryCharactersLoggedInScopesToOwner(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("WHERE c.owner_id").WithArgs("u1").WillReturnRows(
 		sqlmock.NewRows([]string{
 			"id", "name", "armor_class", "to_hit_modifier", "max_hp",
@@ -759,7 +751,7 @@ func TestLibraryCharactersLoggedInScopesToOwner(t *testing.T) {
 
 	rr, req := getReq("/characters/library")
 	authed(req, "u1")
-	apiLibraryCharactersHandler(rr, req)
+	srv.apiLibraryCharactersHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
@@ -768,8 +760,7 @@ func TestLibraryCharactersLoggedInScopesToOwner(t *testing.T) {
 // --- Ledger -----------------------------------------------------------------
 
 func TestEncounterLedgerReadAllowsOwner(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectQuery("FROM encounter_ledger").WithArgs(1, 50).WillReturnRows(
@@ -781,7 +772,7 @@ func TestEncounterLedgerReadAllowsOwner(t *testing.T) {
 
 	rr, req := getReq("/encounters/ledger?encounter_id=1")
 	authed(req, "dm1")
-	apiEncounterLedgerHandler(rr, req)
+	srv.apiEncounterLedgerHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
@@ -791,8 +782,7 @@ func TestEncounterLedgerReadAllowsOwner(t *testing.T) {
 // Saving a character with reduced HP through an encounter records a damage entry
 // on the ledger (a heal entry when HP goes up).
 func TestSaveCharacterInEncounterLogsDamage(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	// Owner access check.
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -817,7 +807,7 @@ func TestSaveCharacterInEncounterLogsDamage(t *testing.T) {
 	rr, req := postJSON("/save-character",
 		`{"id":5,"name":"Hero","maxHP":12,"currentHP":5,"encounter_id":1}`)
 	authed(req, "dm1")
-	saveCharacterHandler(rr, req)
+	srv.saveCharacterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
@@ -826,8 +816,7 @@ func TestSaveCharacterInEncounterLogsDamage(t *testing.T) {
 // --- NPC templates ----------------------------------------------------------
 
 func TestSaveCharacterInEncounterLogsDamageThroughTempHP(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	// Before: 12 HP + 5 temp.
@@ -851,15 +840,14 @@ func TestSaveCharacterInEncounterLogsDamageThroughTempHP(t *testing.T) {
 	rr, req := postJSON("/save-character",
 		`{"id":5,"name":"Hero","maxHP":12,"currentHP":10,"tempHP":0,"encounter_id":1}`)
 	authed(req, "dm1")
-	saveCharacterHandler(rr, req)
+	srv.saveCharacterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestSaveCharacterInEncounterGrantingTempHPIsNotLogged(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectQuery("FROM encounter_characters WHERE encounter_id").WithArgs(1, 5).
@@ -876,15 +864,14 @@ func TestSaveCharacterInEncounterGrantingTempHPIsNotLogged(t *testing.T) {
 	rr, req := postJSON("/save-character",
 		`{"id":5,"name":"Hero","maxHP":12,"currentHP":12,"tempHP":8,"encounter_id":1}`)
 	authed(req, "dm1")
-	saveCharacterHandler(rr, req)
+	srv.saveCharacterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestDeathSavesThirdFailureLogsDeath(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectQuery("FROM encounter_characters WHERE encounter_id").WithArgs(1, 5).
@@ -902,21 +889,21 @@ func TestDeathSavesThirdFailureLogsDeath(t *testing.T) {
 
 	rr, req := postJSON("/encounters/combat/death-saves", `{"encounter_id":1,"character_id":5,"successes":1,"failures":3}`)
 	authed(req, "dm1")
-	apiSetDeathSavesHandler(rr, req)
+	srv.apiSetDeathSavesHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestDeathSavesRejectsOutOfRange(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := postJSON("/encounters/combat/death-saves", `{"encounter_id":1,"character_id":5,"successes":4,"failures":0}`)
-	apiSetDeathSavesHandler(rr, req)
+	srv.apiSetDeathSavesHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestNpcTemplatesList(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	// No filters: everything, app-made first, first page.
 	m.ExpectQuery(`FROM npc_templates ORDER BY \(source IS NULL\) DESC, name, id LIMIT \$1 OFFSET \$2`).
 		WithArgs(defaultTemplateSearchLimit, 0).
@@ -925,15 +912,14 @@ func TestNpcTemplatesList(t *testing.T) {
 		)
 
 	rr, req := getReq("/npcs/templates")
-	apiNpcTemplatesHandler(rr, req)
+	srv.apiNpcTemplatesHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestNpcTemplatesFilters(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery(`WHERE lower\(details->>'type'\) = lower\(\$1\) AND lower\(details->>'size'\) = lower\(\$2\) `+
 		`AND \(details->>'challenge_rating'\)::float8 >= \$3 AND \(details->>'challenge_rating'\)::float8 <= \$4 `+
 		`AND source LIKE 'srd-%' ORDER BY \(source IS NULL\) DESC, \(details->>'challenge_rating'\)::float8, name, id LIMIT \$5 OFFSET \$6`).
@@ -944,7 +930,7 @@ func TestNpcTemplatesFilters(t *testing.T) {
 		)
 
 	rr, req := getReq("/npcs/templates?type=undead&size=medium&min_cr=0.25&max_cr=2&source=srd&sort=cr&limit=10&offset=20")
-	apiNpcTemplatesHandler(rr, req)
+	srv.apiNpcTemplatesHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	if !strings.Contains(rr.Body.String(), `"CR":0.25`) {
@@ -954,21 +940,19 @@ func TestNpcTemplatesFilters(t *testing.T) {
 }
 
 func TestNpcTemplatesRejectsBadSource(t *testing.T) {
-	_, restore := newFullMock(t)
-	defer restore()
+	_, srv := newFullMock(t)
 	rr, req := getReq("/npcs/templates?source=everything")
-	apiNpcTemplatesHandler(rr, req)
+	srv.apiNpcTemplatesHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 func TestNpcTemplateFacets(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery(`SELECT DISTINCT 'type'`).WillReturnRows(
 		sqlmock.NewRows([]string{"kind", "v"}).AddRow("size", "large").AddRow("type", "beast").AddRow("type", "undead"),
 	)
 	rr, req := getReq("/npcs/templates/facets")
-	apiNpcTemplateFacetsHandler(rr, req)
+	srv.apiNpcTemplateFacetsHandler(rr, req)
 	assertStatus(t, rr, http.StatusOK)
 	if got := strings.TrimSpace(rr.Body.String()); got != `{"Types":["beast","undead"],"Sizes":["large"]}` {
 		t.Errorf("unexpected facets %s", got)
@@ -977,8 +961,7 @@ func TestNpcTemplateFacets(t *testing.T) {
 }
 
 func TestNpcTemplatesSearchEscapesAndCapsLimit(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery(`FROM npc_templates WHERE \(name ILIKE '%' \|\| \$1 \|\| '%' OR description ILIKE '%' \|\| \$1 \|\| '%'\) ORDER BY \(name ILIKE \$1 \|\| '%'\) DESC`).
 		WithArgs(`50\% dragon`, maxTemplateSearchLimit, 0).
 		WillReturnRows(
@@ -987,7 +970,7 @@ func TestNpcTemplatesSearchEscapesAndCapsLimit(t *testing.T) {
 		)
 
 	rr, req := getReq("/npcs/templates?q=%2050%25%20dragon%20&limit=999")
-	apiNpcTemplatesHandler(rr, req)
+	srv.apiNpcTemplatesHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	if !strings.Contains(rr.Body.String(), `"Source":"srd-5.2"`) {
@@ -997,50 +980,46 @@ func TestNpcTemplatesSearchEscapesAndCapsLimit(t *testing.T) {
 }
 
 func TestSaveNpcTemplateCreates(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("INSERT INTO npc_templates").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(3))
 
 	rr, req := postJSON("/npcs/templates/save", `{"Name":"Orc","MaxHP":10,"ArmorClass":13}`)
-	apiSaveNpcTemplateHandler(rr, req)
+	srv.apiSaveNpcTemplateHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestSaveNpcTemplateUpdatesOwner(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectExec("UPDATE npc_templates SET").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	rr, req := postJSON("/npcs/templates/save", `{"id":4,"Name":"Orc","MaxHP":10}`)
 	authed(req, "u1")
-	apiSaveNpcTemplateHandler(rr, req)
+	srv.apiSaveNpcTemplateHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestSaveNpcTemplateUpdateNonOwnerForbidden(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	// Updating a template the caller doesn't own matches no rows -> 403.
 	m.ExpectExec("UPDATE npc_templates SET").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	rr, req := postJSON("/npcs/templates/save", `{"id":4,"Name":"Orc","MaxHP":10}`)
 	authed(req, "intruder")
-	apiSaveNpcTemplateHandler(rr, req)
+	srv.apiSaveNpcTemplateHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusForbidden)
 	assertMet(t, m)
 }
 
 func TestCreateCharacterFromTemplateAllowsOwner(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	// Access check on the encounter.
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
@@ -1074,26 +1053,26 @@ func TestCreateCharacterFromTemplateAllowsOwner(t *testing.T) {
 
 	rr, req := postJSON("/npcs/templates/create-character", `{"npc_template_id":2,"encounter_id":1,"count":2}`)
 	authed(req, "dm1")
-	apiCreateCharacterFromTemplateHandler(rr, req)
+	srv.apiCreateCharacterFromTemplateHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestCreateCharacterFromTemplateRejectsBadCount(t *testing.T) {
+	srv := newTestServer(t)
 	for _, body := range []string{
 		`{"npc_template_id":2,"encounter_id":1,"count":-1}`,
 		`{"npc_template_id":2,"encounter_id":1,"count":21}`,
 	} {
 		rr, req := postJSON("/npcs/templates/create-character", body)
-		apiCreateCharacterFromTemplateHandler(rr, req)
+		srv.apiCreateCharacterFromTemplateHandler(rr, req)
 		assertStatus(t, rr, http.StatusBadRequest)
 	}
 }
 
 func TestRollNpcInitiativeAllowsOwner(t *testing.T) {
-	m, restore := newEncounterMock(t)
-	defer restore()
+	m, srv := newEncounterMock(t)
 	prevRoll := dao.RollD20
 	dao.RollD20 = func() int { return 15 }
 	defer func() { dao.RollD20 = prevRoll }()
@@ -1112,7 +1091,7 @@ func TestRollNpcInitiativeAllowsOwner(t *testing.T) {
 
 	rr, req := postJSON("/encounters/combat/roll-npc-initiative", `{"encounter_id":1}`)
 	authed(req, "dm1")
-	apiRollNpcInitiativeHandler(rr, req)
+	srv.apiRollNpcInitiativeHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
@@ -1121,22 +1100,20 @@ func TestRollNpcInitiativeAllowsOwner(t *testing.T) {
 // --- Friends ----------------------------------------------------------------
 
 func TestFriendsListLoggedIn(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("other.discord_id").WithArgs("u1").
 		WillReturnRows(sqlmock.NewRows([]string{"discord_id", "username", "avatar"}))
 
 	rr, req := getReq("/friends")
 	authed(req, "u1")
-	apiFriendsHandler(rr, req)
+	srv.apiFriendsHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestFriendRequestsListLoggedIn(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("f.requester_id").WithArgs("u1").
 		WillReturnRows(sqlmock.NewRows([]string{"discord_id", "username", "avatar"}))
 	m.ExpectQuery("f.addressee_id").WithArgs("u1").
@@ -1144,44 +1121,41 @@ func TestFriendRequestsListLoggedIn(t *testing.T) {
 
 	rr, req := getReq("/friends/requests")
 	authed(req, "u1")
-	apiFriendRequestsHandler(rr, req)
+	srv.apiFriendRequestsHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestSendFriendRequestUnknownUserIs404(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM users WHERE username").WithArgs("ghost").
 		WillReturnError(sql.ErrNoRows)
 
 	rr, req := postJSON("/friends/request", `{"username":"ghost"}`)
 	authed(req, "u1")
-	apiSendFriendRequestHandler(rr, req)
+	srv.apiSendFriendRequestHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusNotFound)
 	assertMet(t, m)
 }
 
 func TestSendFriendRequestToSelfIsRejected(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM users WHERE username").WithArgs("me").
 		WillReturnRows(sqlmock.NewRows([]string{"discord_id", "username", "discriminator", "avatar"}).
 			AddRow("u1", "me", "0", ""))
 
 	rr, req := postJSON("/friends/request", `{"username":"me"}`)
 	authed(req, "u1")
-	apiSendFriendRequestHandler(rr, req)
+	srv.apiSendFriendRequestHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusBadRequest)
 	assertMet(t, m)
 }
 
 func TestSendFriendRequestSucceeds(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM users WHERE username").WithArgs("friend").
 		WillReturnRows(sqlmock.NewRows([]string{"discord_id", "username", "discriminator", "avatar"}).
 			AddRow("u2", "friend", "0", ""))
@@ -1192,49 +1166,46 @@ func TestSendFriendRequestSucceeds(t *testing.T) {
 
 	rr, req := postJSON("/friends/request", `{"username":"friend"}`)
 	authed(req, "u1")
-	apiSendFriendRequestHandler(rr, req)
+	srv.apiSendFriendRequestHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestAcceptFriendSucceeds(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectExec("UPDATE friendships SET status = 'accepted'").WithArgs("u2", "u1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	rr, req := postJSON("/friends/accept", `{"discord_id":"u2"}`)
 	authed(req, "u1")
-	apiAcceptFriendHandler(rr, req)
+	srv.apiAcceptFriendHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestAcceptFriendNoPendingIs404(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectExec("UPDATE friendships SET status = 'accepted'").WithArgs("u2", "u1").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	rr, req := postJSON("/friends/accept", `{"discord_id":"u2"}`)
 	authed(req, "u1")
-	apiAcceptFriendHandler(rr, req)
+	srv.apiAcceptFriendHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusNotFound)
 	assertMet(t, m)
 }
 
 func TestRemoveFriendSucceeds(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectExec("DELETE FROM friendships").WithArgs("u1", "u2").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	rr, req := postJSON("/friends/remove", `{"discord_id":"u2"}`)
 	authed(req, "u1")
-	apiRemoveFriendHandler(rr, req)
+	srv.apiRemoveFriendHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
@@ -1243,8 +1214,7 @@ func TestRemoveFriendSucceeds(t *testing.T) {
 // --- Encounter members ------------------------------------------------------
 
 func TestEncounterMembersListOwner(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectQuery("JOIN users u").WithArgs(1).
@@ -1252,29 +1222,27 @@ func TestEncounterMembersListOwner(t *testing.T) {
 
 	rr, req := getReq("/encounters/members?encounter_id=1")
 	authed(req, "dm1")
-	apiEncounterMembersHandler(rr, req)
+	srv.apiEncounterMembersHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestEncounterMembersListRejectsNonOwner(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 
 	rr, req := getReq("/encounters/members?encounter_id=1")
 	authed(req, "intruder")
-	apiEncounterMembersHandler(rr, req)
+	srv.apiEncounterMembersHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusForbidden)
 	assertMet(t, m)
 }
 
 func TestAddEncounterMemberRequiresFriendship(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectQuery("status = 'accepted'").WithArgs("dm1", "stranger").
@@ -1282,15 +1250,14 @@ func TestAddEncounterMemberRequiresFriendship(t *testing.T) {
 
 	rr, req := postJSON("/encounters/members/add", `{"encounter_id":1,"user_id":"stranger"}`)
 	authed(req, "dm1")
-	apiAddEncounterMemberHandler(rr, req)
+	srv.apiAddEncounterMemberHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusForbidden)
 	assertMet(t, m)
 }
 
 func TestAddEncounterMemberSucceeds(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectQuery("status = 'accepted'").WithArgs("dm1", "friend1").
@@ -1300,15 +1267,14 @@ func TestAddEncounterMemberSucceeds(t *testing.T) {
 
 	rr, req := postJSON("/encounters/members/add", `{"encounter_id":1,"user_id":"friend1"}`)
 	authed(req, "dm1")
-	apiAddEncounterMemberHandler(rr, req)
+	srv.apiAddEncounterMemberHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestRemoveEncounterMemberOwner(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectExec("DELETE FROM encounter_users").WithArgs(1, "friend1").
@@ -1316,7 +1282,7 @@ func TestRemoveEncounterMemberOwner(t *testing.T) {
 
 	rr, req := postJSON("/encounters/members/remove", `{"encounter_id":1,"user_id":"friend1"}`)
 	authed(req, "dm1")
-	apiRemoveEncounterMemberHandler(rr, req)
+	srv.apiRemoveEncounterMemberHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
@@ -1325,8 +1291,9 @@ func TestRemoveEncounterMemberOwner(t *testing.T) {
 // --- Auth (login / logout) --------------------------------------------------
 
 func TestLogoutClearsCookies(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := postJSON("/logout", "")
-	logoutHandler(rr, req)
+	srv.logoutHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	cleared := map[string]bool{}
@@ -1344,8 +1311,9 @@ func TestLogoutClearsCookies(t *testing.T) {
 
 // A cross-site GET must not be able to sign the user out.
 func TestLogoutRejectsGET(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := getReq("/logout")
-	newRouter().ServeHTTP(rr, req)
+	newRouter(srv).ServeHTTP(rr, req)
 
 	assertStatus(t, rr, http.StatusMethodNotAllowed)
 	for _, c := range rr.Result().Cookies() {
@@ -1356,6 +1324,7 @@ func TestLogoutRejectsGET(t *testing.T) {
 }
 
 func TestDiscordLoginRedirectsWithStateCookie(t *testing.T) {
+	srv := newTestServer(t)
 	prev := discordOAuthConfig
 	discordOAuthConfig = &oauth2.Config{
 		ClientID:    "test-client",
@@ -1369,7 +1338,7 @@ func TestDiscordLoginRedirectsWithStateCookie(t *testing.T) {
 	defer func() { discordOAuthConfig = prev }()
 
 	rr, req := getReq("/login/discord")
-	discordLoginHandler(rr, req)
+	srv.discordLoginHandler(rr, req)
 
 	if rr.Code != http.StatusTemporaryRedirect {
 		t.Fatalf("status = %d, want %d", rr.Code, http.StatusTemporaryRedirect)
@@ -1396,16 +1365,16 @@ func TestDiscordLoginRedirectsWithStateCookie(t *testing.T) {
 // --- Events -----------------------------------------------------------------
 
 func TestEncounterEventsRejectsBadEncounterID(t *testing.T) {
+	srv := newTestServer(t)
 	rr, req := getReq("/encounters/events?encounter_id=0")
-	apiEncounterEventsHandler(rr, req)
+	srv.apiEncounterEventsHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
 
 // --- Hidden combatants -------------------------------------------------------
 
 func TestSetVisibilityHidesForOwner(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectBegin()
@@ -1415,39 +1384,36 @@ func TestSetVisibilityHidesForOwner(t *testing.T) {
 
 	rr, req := postJSON("/encounters/combat/visibility", `{"encounter_id":1,"character_id":5,"reveal_round":2}`)
 	authed(req, "dm1")
-	apiSetVisibilityHandler(rr, req)
+	srv.apiSetVisibilityHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)
 }
 
 func TestSetVisibilityRejectsRoundZero(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 
 	rr, req := postJSON("/encounters/combat/visibility", `{"encounter_id":1,"character_id":5,"hidden":true,"reveal_round":0}`)
 	authed(req, "dm1")
-	apiSetVisibilityHandler(rr, req)
+	srv.apiSetVisibilityHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusBadRequest)
 	assertMet(t, m)
 }
 
 func TestSetVisibilityRejectsMember(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	expectMember(m, 1, "dm1", "player2")
 
 	rr, req := postJSON("/encounters/combat/visibility", `{"encounter_id":1,"character_id":5,"hidden":false}`)
 	authed(req, "player2")
-	apiSetVisibilityHandler(rr, req)
+	srv.apiSetVisibilityHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusForbidden)
 }
 
 func TestAddCharacterHiddenPassesStaging(t *testing.T) {
-	m, restore := newFullMock(t)
-	defer restore()
+	m, srv := newFullMock(t)
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectExec("INSERT INTO encounter_characters").WithArgs(1, 5, true, 3).
@@ -1455,7 +1421,7 @@ func TestAddCharacterHiddenPassesStaging(t *testing.T) {
 
 	rr, req := postJSON("/add-character-to-encounter", `{"encounter_id":1,"character_id":5,"reveal_round":3}`)
 	authed(req, "dm1")
-	addCharacterToEncounterHandler(rr, req)
+	srv.addCharacterToEncounterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusOK)
 	assertMet(t, m)

@@ -11,7 +11,7 @@ import (
 	"golang.org/x/oauth2"
 )
 
-func apiMeHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) apiMeHandler(w http.ResponseWriter, r *http.Request) {
 	// Both display cookies are signed at login too, so a client cannot forge a
 	// name/avatar for someone else (or invent one while logged out).
 	discordID := getDiscordIDFromRequest(r)
@@ -36,7 +36,7 @@ func generateState() string {
 }
 
 // Redirects user to Discord's OAuth2 login page
-func discordLoginHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) discordLoginHandler(w http.ResponseWriter, r *http.Request) {
 	state := generateState()
 	// Store state in a cookie for CSRF protection
 	http.SetCookie(w, &http.Cookie{
@@ -51,7 +51,7 @@ func discordLoginHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // Handles Discord's callback and retrieves user info
-func discordCallbackHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) discordCallbackHandler(w http.ResponseWriter, r *http.Request) {
 	code := r.URL.Query().Get("code")
 	state := r.URL.Query().Get("state")
 	if code == "" {
@@ -134,7 +134,7 @@ func discordCallbackHandler(w http.ResponseWriter, r *http.Request) {
 		Discriminator: userInfo.Discriminator,
 		Avatar:        userInfo.Avatar,
 	}
-	err = userDAO.UpsertUser(user)
+	err = srv.userDAO.UpsertUser(user)
 	if err != nil {
 		http.Error(w, "Failed to save user: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -147,7 +147,7 @@ func discordCallbackHandler(w http.ResponseWriter, r *http.Request) {
 // third-party page cannot sign a user out with a cross-site `GET /logout`
 // (image/link). SameSite=Lax would block the cookie-bearing *request* but not a
 // top-level navigation, so the method is the protection here.
-func logoutHandler(w http.ResponseWriter, r *http.Request) {
+func (srv *server) logoutHandler(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     "discord_user",
 		Value:    "",
