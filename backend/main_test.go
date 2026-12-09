@@ -69,7 +69,7 @@ func TestApiMeHandlerWrongMethod(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/me", nil)
 	rr := httptest.NewRecorder()
 
-	apiMeHandler(rr, req)
+	newRouter().ServeHTTP(rr, req)
 
 	if rr.Code != http.StatusMethodNotAllowed {
 		t.Errorf("apiMeHandler status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)
@@ -118,7 +118,7 @@ func TestApiStartCombatHandlerWrongMethod(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/encounters/combat/start", nil)
 	rr := httptest.NewRecorder()
 
-	apiStartCombatHandler(rr, req)
+	newRouter().ServeHTTP(rr, req)
 
 	if rr.Code != http.StatusMethodNotAllowed {
 		t.Errorf("apiStartCombatHandler status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)

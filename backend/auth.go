@@ -12,10 +12,6 @@ import (
 )
 
 func apiMeHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Invalid request method", http.StatusMethodNotAllowed)
-		return
-	}
 	// Both display cookies are signed at login too, so a client cannot forge a
 	// name/avatar for someone else (or invent one while logged out).
 	discordID := getDiscordIDFromRequest(r)
@@ -152,10 +148,6 @@ func discordCallbackHandler(w http.ResponseWriter, r *http.Request) {
 // (image/link). SameSite=Lax would block the cookie-bearing *request* but not a
 // top-level navigation, so the method is the protection here.
 func logoutHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     "discord_user",
 		Value:    "",

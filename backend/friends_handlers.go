@@ -19,10 +19,6 @@ type friendActionRequest struct {
 // apiFriendsHandler returns the caller's accepted friends.
 func apiFriendsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	discordID := getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
@@ -43,10 +39,6 @@ func apiFriendsHandler(w http.ResponseWriter, r *http.Request) {
 // friend requests.
 func apiFriendRequestsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	discordID := getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
@@ -79,10 +71,6 @@ func apiFriendRequestsHandler(w http.ResponseWriter, r *http.Request) {
 // target must have logged into this app at least once (exist in users).
 func apiSendFriendRequestHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	discordID := getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
@@ -127,10 +115,6 @@ func apiSendFriendRequestHandler(w http.ResponseWriter, r *http.Request) {
 // apiAcceptFriendHandler accepts a pending incoming request from the given user.
 func apiAcceptFriendHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	discordID := getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
@@ -157,10 +141,6 @@ func apiAcceptFriendHandler(w http.ResponseWriter, r *http.Request) {
 // backs decline (incoming), cancel (outgoing), and unfriend.
 func apiRemoveFriendHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	discordID := getDiscordIDFromRequest(r)
 	if discordID == "" {
 		writeJSONError(w, http.StatusUnauthorized, "You must be logged in")
@@ -182,10 +162,6 @@ func apiRemoveFriendHandler(w http.ResponseWriter, r *http.Request) {
 // Owner-only, since it exposes who the encounter is shared with.
 func apiEncounterMembersHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	encounterID, err := strconv.Atoi(r.URL.Query().Get("encounter_id"))
 	if err != nil || encounterID <= 0 {
 		writeJSONError(w, http.StatusBadRequest, "Invalid encounter id")
@@ -209,10 +185,6 @@ func apiEncounterMembersHandler(w http.ResponseWriter, r *http.Request) {
 // shared-edit access. Owner-only, and the target must be an accepted friend.
 func apiAddEncounterMemberHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	var req struct {
 		EncounterID int    `json:"encounter_id"`
 		UserID      string `json:"user_id"`
@@ -255,10 +227,6 @@ func apiAddEncounterMemberHandler(w http.ResponseWriter, r *http.Request) {
 // Owner-only.
 func apiRemoveEncounterMemberHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	var req struct {
 		EncounterID int    `json:"encounter_id"`
 		UserID      string `json:"user_id"`

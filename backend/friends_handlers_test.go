@@ -23,7 +23,7 @@ func TestApiSendFriendRequestHandlerWrongMethod(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/friends/request", nil)
 	rr := httptest.NewRecorder()
 
-	apiSendFriendRequestHandler(rr, req)
+	newRouter().ServeHTTP(rr, req)
 
 	if rr.Code != http.StatusMethodNotAllowed {
 		t.Errorf("apiSendFriendRequestHandler status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)

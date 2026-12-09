@@ -182,56 +182,6 @@ func main() {
 
 	initializeApp(db)
 
-	http.Handle("/", loggingMiddleware(http.HandlerFunc(indexHandler)))
-	http.Handle("/save-character", loggingMiddleware(http.HandlerFunc(saveCharacterHandler)))
-	http.Handle("/add-character-to-encounter", loggingMiddleware(http.HandlerFunc(addCharacterToEncounterHandler)))
-	http.Handle("/remove-character-from-encounter", loggingMiddleware(http.HandlerFunc(removeCharacterFromEncounterHandler)))
-	http.Handle("/encounters", loggingMiddleware(http.HandlerFunc(apiEncountersHandler)))
-	http.Handle("/encounters/save", loggingMiddleware(http.HandlerFunc(apiSaveEncounterHandler)))
-	http.Handle("/encounters/delete", loggingMiddleware(http.HandlerFunc(apiDeleteEncounterHandler)))
-	http.Handle("/characters", loggingMiddleware(http.HandlerFunc(apiCharactersHandler)))
-	http.Handle("/characters/library", loggingMiddleware(http.HandlerFunc(apiLibraryCharactersHandler)))
-	http.Handle("/characters/library/save", loggingMiddleware(http.HandlerFunc(apiSaveLibraryCharacterHandler)))
-	http.Handle("/characters/library/delete", loggingMiddleware(http.HandlerFunc(apiDeleteLibraryCharacterHandler)))
-	http.Handle("/me", loggingMiddleware(http.HandlerFunc(apiMeHandler)))
-	http.Handle("/user/theme", loggingMiddleware(http.HandlerFunc(apiUserThemeHandler)))
-	http.Handle("/version", loggingMiddleware(http.HandlerFunc(apiVersionHandler)))
-	http.Handle("/encounters/combat/start", loggingMiddleware(http.HandlerFunc(apiStartCombatHandler)))
-	http.Handle("/encounters/combat/setup", loggingMiddleware(http.HandlerFunc(apiResetCombatHandler)))
-	http.Handle("/encounters/combat/next-turn", loggingMiddleware(http.HandlerFunc(apiNextTurnHandler)))
-	http.Handle("/encounters/combat/set-active", loggingMiddleware(http.HandlerFunc(apiSetActiveHandler)))
-	http.Handle("/encounters/combat/roll-npc-initiative", loggingMiddleware(http.HandlerFunc(apiRollNpcInitiativeHandler)))
-	http.Handle("/encounters/combat/death-saves", loggingMiddleware(http.HandlerFunc(apiSetDeathSavesHandler)))
-	http.Handle("/encounters/combat/state", loggingMiddleware(http.HandlerFunc(apiCombatStateHandler)))
-	http.Handle("/encounters/combat/reaction", loggingMiddleware(http.HandlerFunc(apiSetReactionHandler)))
-	http.Handle("/encounters/combat/visibility", loggingMiddleware(http.HandlerFunc(apiSetVisibilityHandler)))
-	http.Handle("/encounters/conditions/catalog", loggingMiddleware(http.HandlerFunc(apiConditionCatalogHandler)))
-	http.Handle("/encounters/conditions/add", loggingMiddleware(http.HandlerFunc(apiAddConditionHandler)))
-	http.Handle("/encounters/conditions/remove", loggingMiddleware(http.HandlerFunc(apiRemoveConditionHandler)))
-	http.Handle("/encounters/ledger", loggingMiddleware(http.HandlerFunc(apiEncounterLedgerHandler)))
-	http.Handle("/encounters/events", loggingMiddleware(http.HandlerFunc(apiEncounterEventsHandler)))
-	// NPC Template API endpoints
-	http.Handle("/npcs/templates", loggingMiddleware(http.HandlerFunc(apiNpcTemplatesHandler)))
-	http.Handle("/npcs/templates/facets", loggingMiddleware(http.HandlerFunc(apiNpcTemplateFacetsHandler)))
-	http.Handle("/npcs/templates/save", loggingMiddleware(http.HandlerFunc(apiSaveNpcTemplateHandler)))
-	http.Handle("/npcs/templates/delete", loggingMiddleware(http.HandlerFunc(apiDeleteNpcTemplateHandler)))
-	http.Handle("/npcs/templates/create-character", loggingMiddleware(http.HandlerFunc(apiCreateCharacterFromTemplateHandler)))
-	// Friends API
-	http.Handle("/friends", loggingMiddleware(http.HandlerFunc(apiFriendsHandler)))
-	http.Handle("/friends/requests", loggingMiddleware(http.HandlerFunc(apiFriendRequestsHandler)))
-	http.Handle("/friends/request", loggingMiddleware(http.HandlerFunc(apiSendFriendRequestHandler)))
-	http.Handle("/friends/accept", loggingMiddleware(http.HandlerFunc(apiAcceptFriendHandler)))
-	http.Handle("/friends/decline", loggingMiddleware(http.HandlerFunc(apiRemoveFriendHandler)))
-	http.Handle("/friends/remove", loggingMiddleware(http.HandlerFunc(apiRemoveFriendHandler)))
-	// Encounter sharing (members)
-	http.Handle("/encounters/members", loggingMiddleware(http.HandlerFunc(apiEncounterMembersHandler)))
-	http.Handle("/encounters/members/add", loggingMiddleware(http.HandlerFunc(apiAddEncounterMemberHandler)))
-	http.Handle("/encounters/members/remove", loggingMiddleware(http.HandlerFunc(apiRemoveEncounterMemberHandler)))
-
-	http.HandleFunc("/login/discord", discordLoginHandler)
-	http.HandleFunc("/auth/discord/callback", discordCallbackHandler)
-	http.HandleFunc("/logout", logoutHandler)
-
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
@@ -243,6 +193,7 @@ func main() {
 	// because the OAuth callback makes outbound calls to Discord.
 	srv := &http.Server{
 		Addr:              addr,
+		Handler:           newRouter(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

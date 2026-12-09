@@ -152,7 +152,7 @@ func TestApiEncounterEventsHandlerWrongMethod(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/encounters/events?encounter_id=1", nil)
 	rr := httptest.NewRecorder()
 
-	apiEncounterEventsHandler(rr, req)
+	newRouter().ServeHTTP(rr, req)
 
 	if rr.Code != http.StatusMethodNotAllowed {
 		t.Errorf("status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)

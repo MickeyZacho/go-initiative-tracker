@@ -67,53 +67,109 @@ func assertMet(t *testing.T, m sqlmock.Sqlmock) {
 
 // --- Method guards -----------------------------------------------------------
 
-// Every handler rejects the wrong HTTP method before touching state, so this
-// table locks that contract in one place across the whole surface.
-func TestHandlersRejectWrongMethod(t *testing.T) {
-	cases := []struct {
-		name   string
-		h      http.HandlerFunc
-		method string
-	}{
-		{"save-character", saveCharacterHandler, http.MethodGet},
-		{"add-character", addCharacterToEncounterHandler, http.MethodGet},
-		{"remove-character", removeCharacterFromEncounterHandler, http.MethodGet},
-		{"encounters", apiEncountersHandler, http.MethodPost},
-		{"encounters/save", apiSaveEncounterHandler, http.MethodGet},
-		{"encounters/delete", apiDeleteEncounterHandler, http.MethodGet},
-		{"characters", apiCharactersHandler, http.MethodPost},
-		{"characters/library", apiLibraryCharactersHandler, http.MethodPost},
-		{"characters/library/save", apiSaveLibraryCharacterHandler, http.MethodGet},
-		{"characters/library/delete", apiDeleteLibraryCharacterHandler, http.MethodGet},
-		{"combat/start", apiStartCombatHandler, http.MethodGet},
-		{"combat/setup", apiResetCombatHandler, http.MethodGet},
-		{"combat/next-turn", apiNextTurnHandler, http.MethodGet},
-		{"combat/set-active", apiSetActiveHandler, http.MethodGet},
-		{"ledger", apiEncounterLedgerHandler, http.MethodPost},
-		{"events", apiEncounterEventsHandler, http.MethodPost},
-		{"npcs/templates", apiNpcTemplatesHandler, http.MethodPost},
-		{"npcs/templates/save", apiSaveNpcTemplateHandler, http.MethodGet},
-		{"npcs/templates/delete", apiDeleteNpcTemplateHandler, http.MethodGet},
-		{"npcs/templates/create-character", apiCreateCharacterFromTemplateHandler, http.MethodGet},
-		{"friends", apiFriendsHandler, http.MethodPost},
-		{"friends/requests", apiFriendRequestsHandler, http.MethodPost},
-		{"friends/request", apiSendFriendRequestHandler, http.MethodGet},
-		{"friends/accept", apiAcceptFriendHandler, http.MethodGet},
-		{"friends/remove", apiRemoveFriendHandler, http.MethodGet},
-		{"members", apiEncounterMembersHandler, http.MethodPost},
-		{"members/add", apiAddEncounterMemberHandler, http.MethodGet},
-		{"members/remove", apiRemoveEncounterMemberHandler, http.MethodGet},
-		{"version", apiVersionHandler, http.MethodPost},
+// The verb lives in the route pattern, so the wrong method is rejected by the
+// mux (with an Allow header) before any handler runs. This table walks every
+// registered route once with a verb it does not accept. /user/theme is the one
+// exception: it routes GET and POST to one handler and answers the rest itself.
+func TestRouterRejectsWrongMethod(t *testing.T) {
+	cases := []struct{ method, path string }{
+		{http.MethodPost, "/"},
+
+		{http.MethodGet, "/save-character"},
+		{http.MethodGet, "/add-character-to-encounter"},
+		{http.MethodGet, "/remove-character-from-encounter"},
+		{http.MethodPost, "/characters"},
+		{http.MethodPost, "/characters/library"},
+		{http.MethodGet, "/characters/library/save"},
+		{http.MethodGet, "/characters/library/delete"},
+		{http.MethodPost, "/encounters"},
+		{http.MethodGet, "/encounters/save"},
+		{http.MethodGet, "/encounters/delete"},
+
+		{http.MethodGet, "/encounters/combat/start"},
+		{http.MethodGet, "/encounters/combat/setup"},
+		{http.MethodGet, "/encounters/combat/next-turn"},
+		{http.MethodGet, "/encounters/combat/set-active"},
+		{http.MethodGet, "/encounters/combat/roll-npc-initiative"},
+		{http.MethodGet, "/encounters/combat/death-saves"},
+		{http.MethodPost, "/encounters/combat/state"},
+		{http.MethodGet, "/encounters/combat/reaction"},
+		{http.MethodGet, "/encounters/combat/visibility"},
+
+		{http.MethodPost, "/encounters/conditions/catalog"},
+		{http.MethodGet, "/encounters/conditions/add"},
+		{http.MethodGet, "/encounters/conditions/remove"},
+		{http.MethodPost, "/encounters/ledger"},
+		{http.MethodPost, "/encounters/events"},
+
+		{http.MethodPost, "/encounters/members"},
+		{http.MethodGet, "/encounters/members/add"},
+		{http.MethodGet, "/encounters/members/remove"},
+
+		{http.MethodPost, "/npcs/templates"},
+		{http.MethodPost, "/npcs/templates/facets"},
+		{http.MethodGet, "/npcs/templates/save"},
+		{http.MethodGet, "/npcs/templates/delete"},
+		{http.MethodGet, "/npcs/templates/create-character"},
+
+		{http.MethodPost, "/friends"},
+		{http.MethodPost, "/friends/requests"},
+		{http.MethodGet, "/friends/request"},
+		{http.MethodGet, "/friends/accept"},
+		{http.MethodGet, "/friends/decline"},
+		{http.MethodGet, "/friends/remove"},
+
+		{http.MethodPost, "/me"},
+		{http.MethodPost, "/version"},
+		{http.MethodPost, "/login/discord"},
+		{http.MethodPost, "/auth/discord/callback"},
+		{http.MethodGet, "/logout"},
 	}
+
+	router := newRouter()
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(tc.method, "/"+tc.name, nil)
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, nil)
 			rr := httptest.NewRecorder()
-			tc.h(rr, req)
+
+			router.ServeHTTP(rr, req)
+
 			if rr.Code != http.StatusMethodNotAllowed {
-				t.Errorf("status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)
+				t.Fatalf("status = %d, want %d (body: %s)", rr.Code, http.StatusMethodNotAllowed, rr.Body.String())
+			}
+			if allow := rr.Header().Get("Allow"); allow == "" {
+				t.Error("405 response is missing an Allow header")
 			}
 		})
+	}
+}
+
+// The index redirect is registered as "GET /{$}", so it answers the root only;
+// any other path is a 404 instead of being swallowed by it.
+func TestRouterUnknownPathIsNotFound(t *testing.T) {
+	rr := httptest.NewRecorder()
+
+	newRouter().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/no-such-route", nil))
+
+	if rr.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want %d", rr.Code, http.StatusNotFound)
+	}
+}
+
+func TestRouterServesIndexAtRoot(t *testing.T) {
+	prev := frontendURL
+	frontendURL = "http://frontend.test"
+	defer func() { frontendURL = prev }()
+
+	rr := httptest.NewRecorder()
+
+	newRouter().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if rr.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want %d", rr.Code, http.StatusSeeOther)
+	}
+	if loc := rr.Header().Get("Location"); loc != "http://frontend.test" {
+		t.Errorf("Location = %q, want %q", loc, "http://frontend.test")
 	}
 }
 
@@ -1248,7 +1304,7 @@ func TestLogoutClearsCookies(t *testing.T) {
 // A cross-site GET must not be able to sign the user out.
 func TestLogoutRejectsGET(t *testing.T) {
 	rr, req := getReq("/logout")
-	logoutHandler(rr, req)
+	newRouter().ServeHTTP(rr, req)
 
 	assertStatus(t, rr, http.StatusMethodNotAllowed)
 	for _, c := range rr.Result().Cookies() {
