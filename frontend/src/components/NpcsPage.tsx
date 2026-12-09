@@ -239,7 +239,7 @@ export default function NpcsPage() {
 					value={encounters.length ? targetEncounterId : ""}
 					onChange={(e) => setTargetEncounterId(Number(e.target.value))}
 					disabled={encounters.length === 0}
-					sx={{ minWidth: 200 }}
+					sx={{ minWidth: 200, flex: { xs: "1 1 200px", sm: "0 0 auto" } }}
 				>
 					{encounters.map((encounter) => (
 						<MenuItem key={encounter.ID} value={encounter.ID}>
@@ -278,7 +278,7 @@ export default function NpcsPage() {
 					label="Type"
 					value={filters.type ?? ""}
 					onChange={(e) => setFilter("type", e.target.value || undefined)}
-					sx={{ minWidth: 150, textTransform: "capitalize" }}
+					sx={{ minWidth: 150, textTransform: "capitalize", flex: { xs: "1 1 140px", sm: "0 0 auto" } }}
 				>
 					<MenuItem value="">Any type</MenuItem>
 					{facets.Types.map((t) => (
@@ -293,7 +293,7 @@ export default function NpcsPage() {
 					label="Size"
 					value={filters.size ?? ""}
 					onChange={(e) => setFilter("size", e.target.value || undefined)}
-					sx={{ minWidth: 120, textTransform: "capitalize" }}
+					sx={{ minWidth: 120, textTransform: "capitalize", flex: { xs: "1 1 140px", sm: "0 0 auto" } }}
 				>
 					<MenuItem value="">Any size</MenuItem>
 					{facets.Sizes.map((s) => (
@@ -312,7 +312,7 @@ export default function NpcsPage() {
 						onChange={(e) =>
 							setFilter(key, e.target.value === "" ? undefined : Number(e.target.value))
 						}
-						sx={{ minWidth: 100 }}
+						sx={{ minWidth: 120, flex: { xs: "1 1 140px", sm: "0 0 auto" } }}
 					>
 						<MenuItem value="">Any</MenuItem>
 						{CR_VALUES.map((cr) => (
@@ -330,7 +330,7 @@ export default function NpcsPage() {
 					onChange={(e) =>
 						setFilter("source", e.target.value as NpcTemplateFilters["source"])
 					}
-					sx={{ minWidth: 140 }}
+					sx={{ minWidth: 140, flex: { xs: "1 1 140px", sm: "0 0 auto" } }}
 				>
 					<MenuItem value="">All</MenuItem>
 					<MenuItem value="custom">My templates</MenuItem>
@@ -342,7 +342,7 @@ export default function NpcsPage() {
 					label="Sort by"
 					value={filters.sort ?? ""}
 					onChange={(e) => setFilter("sort", e.target.value as NpcTemplateFilters["sort"])}
-					sx={{ minWidth: 110 }}
+					sx={{ minWidth: 140, flex: { xs: "1 1 140px", sm: "0 0 auto" } }}
 				>
 					<MenuItem value="">Name</MenuItem>
 					<MenuItem value="cr">CR</MenuItem>
@@ -496,7 +496,7 @@ export default function NpcsPage() {
 									"aria-label": `${npc.Name} ${label}`,
 									style: { textAlign: "center" },
 								}}
-								sx={{ width: 56, fontWeight: 600 }}
+								sx={{ width: "100%", maxWidth: 56, fontWeight: 600 }}
 							/>
 						) : (
 							<Typography fontWeight={600} sx={{ py: 0.5 }}>

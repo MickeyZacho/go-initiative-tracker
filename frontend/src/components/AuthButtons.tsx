@@ -1,5 +1,13 @@
 import React from "react";
-import { Avatar, Box, Button } from "@mui/material";
+import {
+	Avatar,
+	Box,
+	Button,
+	IconButton,
+	Menu,
+	MenuItem,
+	Typography,
+} from "@mui/material";
 import { apiGet } from "../lib/http";
 
 const AuthButtons: React.FC = () => {
@@ -7,6 +15,7 @@ const AuthButtons: React.FC = () => {
 	const [loggedIn, setLoggedIn] = React.useState<boolean>(false);
 	const [discordID, setDiscordID] = React.useState<string>("");
 	const [avatar, setAvatar] = React.useState<string>("");
+	const [menuAnchor, setMenuAnchor] = React.useState<HTMLElement | null>(null);
 
 	React.useEffect(() => {
 		let mounted = true;
@@ -64,6 +73,9 @@ const AuthButtons: React.FC = () => {
 	// avatar and slides in on hover/focus. It's a descendant of the container, so
 	// hovering the button keeps the reveal open even though it sits outside the
 	// avatar's box.
+	//
+	// Touchscreens can't hover, so there the avatar is a button that opens a
+	// small menu with the logout instead (the hover reveal is mouse-only).
 	return (
 		<Box
 			sx={{
@@ -71,20 +83,56 @@ const AuthButtons: React.FC = () => {
 				display: "inline-flex",
 				alignItems: "center",
 				flexShrink: 0,
-				"&:hover .logout-reveal, &:focus-within .logout-reveal": {
-					opacity: 1,
-					pointerEvents: "auto",
-					transform: "translate(0, -50%)",
+				"@media (hover: hover)": {
+					"&:hover .logout-reveal, &:focus-within .logout-reveal": {
+						opacity: 1,
+						pointerEvents: "auto",
+						transform: "translate(0, -50%)",
+					},
 				},
 			}}
 		>
-			<Avatar
-				src={avatarUrl}
-				alt={username || "User avatar"}
-				sx={{ width: 36, height: 36, flexShrink: 0 }}
+			<IconButton
+				aria-label={`Account${username ? `: ${username}` : ""}`}
+				aria-haspopup="menu"
+				onClick={(e) => {
+					if (window.matchMedia?.("(hover: none)").matches) {
+						setMenuAnchor(e.currentTarget);
+					}
+				}}
+				sx={{ p: 0 }}
 			>
-				{(username || "A").charAt(0).toUpperCase()}
-			</Avatar>
+				<Avatar
+					src={avatarUrl}
+					alt={username || "User avatar"}
+					sx={{ width: 36, height: 36, flexShrink: 0 }}
+				>
+					{(username || "A").charAt(0).toUpperCase()}
+				</Avatar>
+			</IconButton>
+			<Menu
+				anchorEl={menuAnchor}
+				open={menuAnchor !== null}
+				onClose={() => setMenuAnchor(null)}
+				anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+				transformOrigin={{ vertical: "top", horizontal: "right" }}
+			>
+				{username && (
+					<MenuItem disabled sx={{ "&.Mui-disabled": { opacity: 1 } }}>
+						<Typography variant="body2" fontWeight={600}>
+							{username}
+						</Typography>
+					</MenuItem>
+				)}
+				<MenuItem
+					onClick={() => {
+						window.location.href = "/api/logout";
+					}}
+					sx={{ color: "error.main" }}
+				>
+					Log out
+				</MenuItem>
+			</Menu>
 			<Button
 				className="logout-reveal"
 				size="small"

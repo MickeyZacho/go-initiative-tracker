@@ -59,7 +59,7 @@ export const AddNpcControl: React.FC<AddNpcControlProps> = ({
 	return (
 		<>
 			<Autocomplete
-				sx={{ minWidth: 240 }}
+				sx={{ minWidth: 200, flex: "1 1 240px" }}
 				options={results}
 				value={selectedNpc}
 				onChange={(_, npc) => setSelectedNpc(npc)}

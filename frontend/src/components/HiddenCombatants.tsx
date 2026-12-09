@@ -39,7 +39,14 @@ export function HiddenCombatants({
 			variant="outlined"
 			sx={{ p: 1.5, borderStyle: "dashed", bgcolor: "transparent" }}
 		>
-			<Stack direction="row" alignItems="center" spacing={1} mb={1}>
+			<Stack
+				direction="row"
+				alignItems="center"
+				spacing={1}
+				mb={1}
+				useFlexGap
+				flexWrap="wrap"
+			>
 				<VisibilityOffIcon fontSize="small" color="disabled" />
 				<Typography variant="subtitle2" fontWeight={600}>
 					Waiting in the wings ({waiting.length})

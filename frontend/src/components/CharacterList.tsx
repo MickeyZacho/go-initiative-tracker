@@ -21,6 +21,9 @@ import {
 	FormControlLabel,
 	Switch,
 	TextField,
+	Paper,
+	useMediaQuery,
+	type Theme,
 } from "@mui/material";
 import { AddCharacterControl } from "./AddCharacterControl";
 import { AddNpcControl } from "./AddNpcControl";
@@ -645,7 +648,120 @@ export const CharacterList: React.FC<CharacterListProps> = ({
 		return () => window.removeEventListener("keydown", handleKeyDown);
 	}, [nextCharacter]);
 
-	return (
+	// Wide enough for the list plus a 360px sidebar without squeezing columns.
+	const wide = useMediaQuery((t: Theme) => t.breakpoints.up("lg"));
+
+	const combatBar =
+		encounterId > 0 ? (
+			<CombatBar
+				round={round}
+				activeName={activeCharacter?.Name ?? null}
+				hasCombatants={inPlay.length > 0}
+				busy={combatBusy}
+				onStart={startCombat}
+				onNext={nextCharacter}
+				onReset={endCombat}
+				canControl={!playerView}
+				hasNpcs={characters.some((c) => c.Type === "npc")}
+				onRollNpcInitiative={rollNpcInitiative}
+				variant={wide ? "panel" : "bar"}
+			/>
+		) : null;
+
+	// Add existing characters / NPCs / custom. Rendered once, placed either in
+	// the wide-screen sidebar or behind a toggle under the list.
+	const addControls = playerView ? null : (
+		<Stack spacing={2}>
+			<Stack
+				direction="row"
+				spacing={2}
+				alignItems="center"
+				flexWrap="wrap"
+				useFlexGap
+			>
+				<FormControlLabel
+					sx={{ mr: 0 }}
+					control={
+						<Switch
+							size="small"
+							checked={addHidden}
+							onChange={(e) => setAddHidden(e.target.checked)}
+						/>
+					}
+					label={<Typography variant="body2">Add hidden</Typography>}
+					title="Stage what you add next: invisible to players and out of the turn order until revealed"
+				/>
+				{addHidden && (
+					<TextField
+						label="Arrives round"
+						type="number"
+						size="small"
+						value={arrivalRound}
+						placeholder="Manual"
+						onChange={(e) => setArrivalRound(e.target.value)}
+						slotProps={{
+							htmlInput: { min: 1 },
+							inputLabel: { shrink: true },
+						}}
+						sx={{ width: 130 }}
+					/>
+				)}
+				{addHidden && (
+					<Typography variant="caption" color="text.secondary">
+						{arrivalRound.trim()
+							? "Revealed automatically when that round begins"
+							: "Revealed when you click Reveal"}
+					</Typography>
+				)}
+			</Stack>
+			<Stack
+				direction="row"
+				spacing={2}
+				alignItems="center"
+				flexWrap="wrap"
+				useFlexGap
+			>
+				<AddCharacterControl
+					availableLibraryCharacters={availableLibraryCharacters}
+					selectedAddCharacterId={selectedAddCharacterId}
+					setSelectedAddCharacterId={setSelectedAddCharacterId}
+					addExistingCharacterToEncounter={addExistingCharacterToEncounter}
+					encounterId={encounterId}
+				/>
+			</Stack>
+			<Stack
+				direction="row"
+				spacing={2}
+				alignItems="center"
+				flexWrap="wrap"
+				useFlexGap
+			>
+				<AddNpcControl
+					selectedNpc={selectedAddNpc}
+					setSelectedNpc={setSelectedAddNpc}
+					addNpcToEncounter={addNpcToEncounter}
+					encounterId={encounterId}
+				/>
+			</Stack>
+			<Box>
+				<Typography
+					variant="subtitle2"
+					color="text.secondary"
+					gutterBottom
+				>
+					Add Custom Character
+				</Typography>
+				<AddCustomCharacterControl
+					addCustomCharacterToEncounter={
+						addCustomCharacterToEncounter
+					}
+					encounterId={encounterId}
+				/>
+			</Box>
+		</Stack>
+	);
+
+	const main = (
 		<Stack spacing={2}>
 			{/* Header line: which encounter, and the DM's player-preview
 			    switch, on one compact row. */}
@@ -824,132 +940,30 @@ export const CharacterList: React.FC<CharacterListProps> = ({
 					onRemove={(c) => void removeCharacter(c)}
 				/>
 			)}
-			{encounterId > 0 && (
-				<CombatBar
-					round={round}
-					activeName={activeCharacter?.Name ?? null}
-					hasCombatants={inPlay.length > 0}
-					busy={combatBusy}
-					onStart={startCombat}
-					onNext={nextCharacter}
-					onReset={endCombat}
-					canControl={!playerView}
-					hasNpcs={characters.some((c) => c.Type === "npc")}
-					onRollNpcInitiative={rollNpcInitiative}
-				/>
-			)}
-			{!playerView && (
-				<>
-					{/* Add existing characters / NPCs — tucked behind a single
-					    unobtrusive toggle so it doesn't dominate the view. */}
-					<Box>
-						<Button
-							size="small"
-							variant="text"
-							onClick={() => setShowAddControls((prev) => !prev)}
-							startIcon={
-								<ExpandMoreIcon
-									sx={{
-										transform: showAddControls ? "none" : "rotate(-90deg)",
-										transition: "transform 0.2s",
-									}}
-								/>
-							}
-						>
-							Add characters & NPCs
-						</Button>
-						<Collapse in={showAddControls}>
-							<Stack spacing={2} mt={1}>
-								<Stack
-									direction="row"
-									spacing={2}
-									alignItems="center"
-									flexWrap="wrap"
-									useFlexGap
-								>
-									<FormControlLabel
-										sx={{ mr: 0 }}
-										control={
-											<Switch
-												size="small"
-												checked={addHidden}
-												onChange={(e) => setAddHidden(e.target.checked)}
-											/>
-										}
-										label={<Typography variant="body2">Add hidden</Typography>}
-										title="Stage what you add next: invisible to players and out of the turn order until revealed"
-									/>
-									{addHidden && (
-										<TextField
-											label="Arrives round"
-											type="number"
-											size="small"
-											value={arrivalRound}
-											placeholder="Manual"
-											onChange={(e) => setArrivalRound(e.target.value)}
-											slotProps={{
-												htmlInput: { min: 1 },
-												inputLabel: { shrink: true },
-											}}
-											sx={{ width: 130 }}
-										/>
-									)}
-									{addHidden && (
-										<Typography variant="caption" color="text.secondary">
-											{arrivalRound.trim()
-												? "Revealed automatically when that round begins"
-												: "Revealed when you click Reveal"}
-										</Typography>
-									)}
-								</Stack>
-								<Stack
-									direction="row"
-									spacing={2}
-									alignItems="center"
-									flexWrap="wrap"
-									useFlexGap
-								>
-									<AddCharacterControl
-										availableLibraryCharacters={availableLibraryCharacters}
-										selectedAddCharacterId={selectedAddCharacterId}
-										setSelectedAddCharacterId={setSelectedAddCharacterId}
-										addExistingCharacterToEncounter={addExistingCharacterToEncounter}
-										encounterId={encounterId}
-									/>
-								</Stack>
-								<Stack
-									direction="row"
-									spacing={2}
-									alignItems="center"
-									flexWrap="wrap"
-									useFlexGap
-								>
-									<AddNpcControl
-										selectedNpc={selectedAddNpc}
-										setSelectedNpc={setSelectedAddNpc}
-										addNpcToEncounter={addNpcToEncounter}
-										encounterId={encounterId}
-									/>
-								</Stack>
-								<Box>
-									<Typography
-										variant="subtitle2"
-										color="text.secondary"
-										gutterBottom
-									>
-										Add Custom Character
-									</Typography>
-									<AddCustomCharacterControl
-										addCustomCharacterToEncounter={
-											addCustomCharacterToEncounter
-										}
-										encounterId={encounterId}
-									/>
-								</Box>
-							</Stack>
-						</Collapse>
-					</Box>
-				</>
+			{!wide && combatBar}
+			{!wide && addControls && (
+				// Narrow screens: tucked behind a single unobtrusive toggle so
+				// it doesn't dominate the view.
+				<Box>
+					<Button
+						size="small"
+						variant="text"
+						onClick={() => setShowAddControls((prev) => !prev)}
+						startIcon={
+							<ExpandMoreIcon
+								sx={{
+									transform: showAddControls ? "none" : "rotate(-90deg)",
+									transition: "transform 0.2s",
+								}}
+							/>
+						}
+					>
+						Add characters & NPCs
+					</Button>
+					<Collapse in={showAddControls}>
+						<Box mt={1}>{addControls}</Box>
+					</Collapse>
+				</Box>
 			)}
 			{isLoading && characters.length === 0 && (
 				<Typography color="text.secondary">
@@ -984,5 +998,45 @@ export const CharacterList: React.FC<CharacterListProps> = ({
 				</AccordionDetails>
 			</Accordion>
 		</Stack>
+	);
+
+	if (!wide || (!combatBar && !addControls)) return main;
+
+	// Wide screens: the round tracker and add card live in a sticky sidebar in
+	// the whitespace to the right of the initiative list.
+	return (
+		<Box
+			sx={{
+				display: "grid",
+				gridTemplateColumns: "minmax(0, 1fr) 360px",
+				columnGap: 3,
+				alignItems: "start",
+			}}
+		>
+			{main}
+			<Stack
+				spacing={2}
+				component="aside"
+				sx={{
+					position: "sticky",
+					top: 80, // below the 64px AppBar
+					maxHeight: "calc(100vh - 96px)",
+					overflowY: "auto",
+				}}
+			>
+				{combatBar}
+				{addControls && (
+					<Paper
+						elevation={0}
+						sx={{ p: 2, border: 1, borderColor: "divider" }}
+					>
+						<Typography fontWeight={600} gutterBottom>
+							Add characters & NPCs
+						</Typography>
+						{addControls}
+					</Paper>
+				)}
+			</Stack>
+		</Box>
 	);
 };

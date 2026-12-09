@@ -203,7 +203,7 @@ export default function EncountersPage({
 						>
 							<Stack
 								direction="row"
-								spacing={2}
+								spacing={{ xs: 0.5, sm: 2 }}
 								alignItems="center"
 							>
 								<Box sx={{ flex: 1, minWidth: 0 }}>
@@ -326,13 +326,19 @@ export default function EncountersPage({
 											))
 										)}
 									</Stack>
-									<Stack direction="row" spacing={2} alignItems="center">
+									<Stack
+										direction="row"
+										spacing={2}
+										alignItems="center"
+										useFlexGap
+										flexWrap="wrap"
+									>
 										<Select
 											size="small"
 											displayEmpty
 											value={selectedFriend}
 											onChange={(e) => setSelectedFriend(e.target.value)}
-											sx={{ minWidth: 200 }}
+											sx={{ minWidth: 200, flex: { xs: "1 1 200px", sm: "0 0 auto" } }}
 										>
 											<MenuItem value="">
 												{addableFriends.length === 0

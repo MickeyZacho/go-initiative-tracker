@@ -234,6 +234,8 @@ const EditableField: React.FC<{
 				".character-row:hover &, &:focus-visible": {
 					borderBottomColor: "text.disabled",
 				},
+				// Touchscreens never hover, so show the hint all the time there.
+				"@media (hover: none)": { borderBottomColor: "text.disabled" },
 				cursor: "text",
 				fontWeight: strong ? 600 : 500,
 				fontSize: strong ? "1.05rem" : "1rem",
@@ -553,6 +555,20 @@ export const CharacterRow: React.FC<CharacterRowProps> = ({
 					</Box>
 				</Box>
 
+				{/* Stats. Phones: their own 3-column grid under the name line (the
+				    100% basis forces the wrap). md+: `contents`, so each cell joins
+				    the row's table grid directly. */}
+				<Box
+					sx={{
+						display: { xs: "grid", md: "contents" },
+						gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+						columnGap: 1,
+						rowGap: 1,
+						order: 2,
+						flexBasis: "100%",
+						mt: 0.5,
+					}}
+				>
 				{/* Armor Class */}
 				<Box sx={STAT_CELL}>
 					<StatLabel>AC</StatLabel>
@@ -614,8 +630,13 @@ export const CharacterRow: React.FC<CharacterRowProps> = ({
 
 				{/* Temporary HP: soaks damage before HP (the -N input drains it
 				    first). Hidden for redacted NPCs, but the cell stays so the grid
-				    columns don't shift. */}
-				<Box sx={STAT_CELL}>
+				    table columns don't shift (dropped from the phone grid). */}
+				<Box
+					sx={{
+						...STAT_CELL,
+						display: redacted ? { xs: "none", md: "block" } : undefined,
+					}}
+				>
 					{!redacted && (
 						<>
 							<StatLabel>Temp</StatLabel>
@@ -706,6 +727,7 @@ export const CharacterRow: React.FC<CharacterRowProps> = ({
 						}
 					/>
 				</Box>
+				</Box>
 
 				{/* Row actions: add condition, give turn, remove. */}
 				<Box
@@ -715,6 +737,10 @@ export const CharacterRow: React.FC<CharacterRowProps> = ({
 						justifySelf: "end",
 						display: "flex",
 						alignItems: "center",
+						// Finger-sized targets on touchscreens (34px → 40px).
+						"@media (pointer: coarse)": {
+							"& .MuiIconButton-root": { p: 1 },
+						},
 					}}
 				>
 					{!locked && !addingCondition && availableConditions.length > 0 && (
@@ -774,17 +800,6 @@ export const CharacterRow: React.FC<CharacterRowProps> = ({
 					)}
 				</Box>
 
-				{/* Phones: forced line break between name+actions and the stats. It
-				    sits on its own zero-height flex line (hence the halved rowGap). */}
-				<Box
-					aria-hidden
-					sx={{
-						display: { xs: "block", md: "none" },
-						order: 1,
-						flexBasis: "100%",
-						height: 0,
-					}}
-				/>
 			</Box>
 
 			{concentrationCheck && concentrating && (

@@ -80,7 +80,7 @@ export default function FriendsPage() {
 			{notice && <Typography color="success.main">{notice}</Typography>}
 
 			<Paper variant="outlined" sx={{ p: 2 }}>
-				<Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
+				<Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap>
 					<TextField
 						label="Discord username"
 						value={username}
@@ -89,6 +89,7 @@ export default function FriendsPage() {
 							if (e.key === "Enter") handleAdd();
 						}}
 						size="small"
+						sx={{ flex: "1 1 200px" }}
 					/>
 					<Button variant="contained" onClick={handleAdd}>
 						Send Request
@@ -106,7 +107,7 @@ export default function FriendsPage() {
 							<Stack
 								key={f.discord_id}
 								direction="row"
-								spacing={2}
+								spacing={{ xs: 1, sm: 2 }}
 								alignItems="center"
 							>
 								<FriendAvatar friend={f} />
@@ -146,7 +147,7 @@ export default function FriendsPage() {
 							<Stack
 								key={f.discord_id}
 								direction="row"
-								spacing={2}
+								spacing={{ xs: 1, sm: 2 }}
 								alignItems="center"
 							>
 								<FriendAvatar friend={f} />
@@ -186,7 +187,7 @@ export default function FriendsPage() {
 							<Stack
 								key={f.discord_id}
 								direction="row"
-								spacing={2}
+								spacing={{ xs: 1, sm: 2 }}
 								alignItems="center"
 							>
 								<FriendAvatar friend={f} />

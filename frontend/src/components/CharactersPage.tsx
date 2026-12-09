@@ -163,7 +163,7 @@ export default function CharactersPage() {
 			}
 			onBlur={() => handleBlur(character)}
 			inputProps={{ "aria-label": `${character.Name} ${label}` }}
-			sx={{ width: 72 }}
+			sx={{ width: { xs: 44, sm: 72 } }}
 		/>
 	);
 
@@ -177,7 +177,7 @@ export default function CharactersPage() {
 					}
 					onBlur={() => handleBlur(character)}
 					inputProps={{ "aria-label": "Name" }}
-					sx={{ fontWeight: 600, width: "100%", minWidth: 120 }}
+					sx={{ fontWeight: 600, width: "100%", minWidth: { xs: 80, sm: 120 } }}
 				/>
 			</TableCell>
 			<TableCell>{numberField(character, "ArmorClass", "AC")}</TableCell>
@@ -193,7 +193,7 @@ export default function CharactersPage() {
 						input: { disableUnderline: true },
 						htmlInput: { "aria-label": `${character.Name} type` },
 					}}
-					sx={{ minWidth: 64 }}
+					sx={{ minWidth: { xs: 52, sm: 64 } }}
 				>
 					<MenuItem value="pc">PC</MenuItem>
 					<MenuItem value="npc">NPC</MenuItem>
@@ -258,11 +258,13 @@ export default function CharactersPage() {
 							setDraft((prev) => ({ ...prev, Name: e.target.value }))
 						}
 					/>
+					{/* Phones: the three numbers share one line instead of stacking. */}
+					<Stack direction="row" spacing={2}>
 					<TextField
 						label="AC"
 						type="number"
 						size="small"
-						sx={{ width: { xs: "100%", sm: 80 } }}
+						sx={{ width: { xs: "auto", sm: 80 }, flex: { xs: 1, sm: "none" } }}
 						value={draft.ArmorClass}
 						onChange={(e) =>
 							setDraft((prev) => ({
@@ -275,7 +277,7 @@ export default function CharactersPage() {
 						label="To-Hit"
 						type="number"
 						size="small"
-						sx={{ width: { xs: "100%", sm: 80 } }}
+						sx={{ width: { xs: "auto", sm: 80 }, flex: { xs: 1, sm: "none" } }}
 						value={draft.ToHitModifier ?? 0}
 						onChange={(e) =>
 							setDraft((prev) => ({
@@ -288,7 +290,7 @@ export default function CharactersPage() {
 						label="Max HP"
 						type="number"
 						size="small"
-						sx={{ width: { xs: "100%", sm: 80 } }}
+						sx={{ width: { xs: "auto", sm: 80 }, flex: { xs: 1, sm: "none" } }}
 						value={draft.MaxHP}
 						onChange={(e) =>
 							setDraft((prev) => ({
@@ -297,6 +299,7 @@ export default function CharactersPage() {
 							}))
 						}
 					/>
+					</Stack>
 					<Button
 						variant="contained"
 						onClick={handleCreate}
@@ -307,7 +310,17 @@ export default function CharactersPage() {
 				</Stack>
 			</Paper>
 			<Paper variant="outlined" sx={{ overflowX: "auto" }}>
-				<Table size="small">
+				<Table
+					size="small"
+					// Phones: tighter cell padding so all six columns fit without
+					// scrolling sideways (the delete button was off-screen).
+					sx={{
+						"& .MuiTableCell-root": {
+							px: { xs: 0.5, sm: 2 },
+							"&:first-of-type": { pl: { xs: 1.5, sm: 2 } },
+						},
+					}}
+				>
 					<TableHead>
 						<TableRow>
 							<TableCell>Name</TableCell>

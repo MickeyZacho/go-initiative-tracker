@@ -89,7 +89,7 @@ export const AddCustomCharacterControl: React.FC<
 				value={draft.name}
 				onChange={handleText("name")}
 				size="small"
-				sx={{ minWidth: 160 }}
+				sx={{ minWidth: 160, flex: "1 1 160px" }}
 				onKeyDown={(e) => {
 					if (e.key === "Enter") void submit();
 				}}

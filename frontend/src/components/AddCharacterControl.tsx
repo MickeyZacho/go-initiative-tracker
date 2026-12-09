@@ -25,7 +25,7 @@ export const AddCharacterControl: React.FC<AddCharacterControlProps> = ({
 }) => {
 	return (
 		<>
-			<FormControl sx={{ minWidth: 200 }}>
+			<FormControl sx={{ minWidth: 200, flex: "1 1 200px" }}>
 				<InputLabel id="add-existing-character-label">
 					Add Existing Character
 				</InputLabel>

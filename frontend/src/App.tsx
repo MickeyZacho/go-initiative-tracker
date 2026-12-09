@@ -62,8 +62,9 @@ function App() {
 	const navigate = useNavigate();
 	const location = useLocation();
 	// The combat table needs the room for its stat columns; the list pages read
-	// better at a narrower measure.
-	const maxWidth = location.pathname.startsWith("/combat") ? "lg" : "md";
+	// better at a narrower measure. Combat goes to xl so the sidebar (round
+	// tracker + add card) doesn't squeeze the stat columns.
+	const maxWidth = location.pathname.startsWith("/combat") ? "xl" : "md";
 	const activeNav =
 		NAV_ITEMS.find((item) => location.pathname.startsWith(item.path))?.path ??
 		false;

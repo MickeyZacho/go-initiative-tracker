@@ -14,6 +14,9 @@ export interface CombatBarProps {
 	canControl: boolean;
 	hasNpcs: boolean;
 	onRollNpcInitiative: () => void;
+	// "bar": sticky footer under the list (narrow screens). "panel": a card in
+	// the wide-screen sidebar, which handles its own stickiness.
+	variant?: "bar" | "panel";
 }
 
 // The DM's primary control surface: round, whose turn it is, and the buttons to
@@ -30,25 +33,31 @@ export function CombatBar({
 	canControl,
 	hasNpcs,
 	onRollNpcInitiative,
+	variant = "bar",
 }: CombatBarProps) {
 	const started = round > 0;
+	const panel = variant === "panel";
 	return (
 		<Paper
-			elevation={6}
+			elevation={panel ? 0 : 6}
 			sx={{
-				position: "sticky",
-				bottom: 12,
-				zIndex: (t) => t.zIndex.appBar - 1,
-				px: { xs: 1.5, sm: 2 },
-				py: 1,
+				...(panel
+					? { p: 2 }
+					: {
+							position: "sticky",
+							bottom: 12,
+							zIndex: (t) => t.zIndex.appBar - 1,
+							px: { xs: 1.5, sm: 2 },
+							py: 1,
+						}),
 				border: 1,
 				borderColor: "divider",
 			}}
 		>
 			<Stack
-				direction="row"
-				alignItems="center"
-				spacing={{ xs: 1, sm: 2 }}
+				direction={panel ? "column" : "row"}
+				alignItems={panel ? "stretch" : "center"}
+				spacing={panel ? 1.5 : { xs: 1, sm: 2 }}
 			>
 				<Box sx={{ minWidth: 0, flex: "1 1 0" }}>
 					<Typography
@@ -70,6 +79,8 @@ export function CombatBar({
 								size="small"
 								onClick={onReset}
 								disabled={busy}
+								// In the panel, keep "Next turn" on top and this below it.
+								sx={{ order: panel ? 1 : 0 }}
 							>
 								End combat
 							</Button>
