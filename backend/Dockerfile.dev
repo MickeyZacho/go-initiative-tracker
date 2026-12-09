@@ -1,6 +1,7 @@
 FROM golang:1.25-alpine
 RUN apk add --no-cache git curl
-RUN go install github.com/air-verse/air@latest
+# Pinned: air v1.67+ requires Go >= 1.26, this image is Go 1.25.
+RUN go install github.com/air-verse/air@v1.66.1
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
