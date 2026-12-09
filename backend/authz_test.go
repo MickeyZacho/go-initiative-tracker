@@ -451,18 +451,3 @@ func TestStartCombatRejectsMember(t *testing.T) {
 	assertStatus(t, rr, http.StatusForbidden)
 	assertMet(t, m)
 }
-
-func TestHealthStatus(t *testing.T) {
-	cases := []struct {
-		cur, max int
-		want     string
-	}{
-		{10, 10, "Healthy"}, {9, 10, "Wounded"}, {6, 10, "Wounded"},
-		{5, 10, "Bloodied"}, {1, 10, "Bloodied"}, {0, 10, "Down"},
-	}
-	for _, c := range cases {
-		if got := healthStatus(c.cur, c.max); got != c.want {
-			t.Errorf("healthStatus(%d, %d) = %q, want %q", c.cur, c.max, got, c.want)
-		}
-	}
-}

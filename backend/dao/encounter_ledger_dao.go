@@ -20,7 +20,10 @@ type EncounterLedgerEntry struct {
 	CreatedAt   string `json:"created_at"`
 	// ActorHidden is true while the actor is a hidden combatant; the player
 	// view drops such entries so the log can't leak who is waiting offstage.
-	ActorHidden bool `json:"-"`
+	// It is sent to the DM (who may be previewing the player view locally) but
+	// is always false in what a shared member receives, since those entries are
+	// already dropped server-side.
+	ActorHidden bool `json:"actor_hidden"`
 }
 
 type EncounterLedgerInsert struct {
