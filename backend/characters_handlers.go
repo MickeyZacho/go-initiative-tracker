@@ -27,10 +27,6 @@ func fetchCharacters(r *http.Request, encounterID int) ([]dao.Character, error) 
 }
 
 func apiCharactersHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	encounterID := 0
 	if encounterIDRaw := r.URL.Query().Get("encounter_id"); encounterIDRaw != "" {
 		id, err := strconv.Atoi(encounterIDRaw)
@@ -68,10 +64,6 @@ func apiCharactersHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func apiLibraryCharactersHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	discordID := getDiscordIDFromRequest(r)
 	var data []dao.Character
 	var err error
@@ -92,10 +84,6 @@ func apiLibraryCharactersHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func apiSaveLibraryCharacterHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	var char dao.Character
 	if err := json.NewDecoder(r.Body).Decode(&char); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
@@ -141,10 +129,6 @@ func apiSaveLibraryCharacterHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func apiDeleteLibraryCharacterHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	var req struct {
 		ID int `json:"id"`
 	}
@@ -176,11 +160,6 @@ func apiDeleteLibraryCharacterHandler(w http.ResponseWriter, r *http.Request) {
 
 func saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
 	log.Printf("Saving character...")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
-
 	var payload struct {
 		dao.Character
 		EncounterID int `json:"encounter_id"`
@@ -354,10 +333,6 @@ func saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
 // Handler to add a character to the selected encounter
 func addCharacterToEncounterHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	var req struct {
 		EncounterID int `json:"encounter_id"`
 		CharacterID int `json:"character_id"`
@@ -401,10 +376,6 @@ func addCharacterToEncounterHandler(w http.ResponseWriter, r *http.Request) {
 // Handler to remove a character from the selected encounter
 func removeCharacterFromEncounterHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	var req struct {
 		EncounterID int `json:"encounter_id"`
 		CharacterID int `json:"character_id"`

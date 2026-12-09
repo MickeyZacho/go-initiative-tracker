@@ -9,10 +9,6 @@ import (
 )
 
 func apiEncountersHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	discordID := getDiscordIDFromRequest(r)
 	var data []dao.Encounter
 	var err error
@@ -35,10 +31,6 @@ func apiEncountersHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func apiSaveEncounterHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	var enc dao.Encounter
 	if err := json.NewDecoder(r.Body).Decode(&enc); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
@@ -62,10 +54,6 @@ func apiSaveEncounterHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func apiDeleteEncounterHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	var req struct {
 		ID int `json:"id"`
 	}
@@ -97,11 +85,6 @@ func apiDeleteEncounterHandler(w http.ResponseWriter, r *http.Request) {
 
 func apiEncounterLedgerHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
-
 	encounterIDRaw := r.URL.Query().Get("encounter_id")
 	encounterID, err := strconv.Atoi(encounterIDRaw)
 	if err != nil || encounterID <= 0 {

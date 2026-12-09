@@ -13,11 +13,6 @@ import (
 // a successful change publishes a "combat" event so every viewer live-refreshes.
 func apiAddConditionHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
-
 	var req struct {
 		EncounterID    int    `json:"encounter_id"`
 		CharacterID    int    `json:"character_id"`
@@ -94,11 +89,6 @@ func apiAddConditionHandler(w http.ResponseWriter, r *http.Request) {
 // encounter so a stale id cannot delete a condition from another fight.
 func apiRemoveConditionHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
-
 	var req struct {
 		EncounterID int `json:"encounter_id"`
 		ConditionID int `json:"condition_id"`
@@ -133,10 +123,6 @@ func apiRemoveConditionHandler(w http.ResponseWriter, r *http.Request) {
 // level metadata — so the frontend can populate its picker, and know to prompt
 // for a level on Exhaustion, without hardcoding the list.
 func apiConditionCatalogHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(dao.ConditionCatalog())
 }

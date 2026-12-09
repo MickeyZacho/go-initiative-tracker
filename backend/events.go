@@ -68,10 +68,6 @@ func (h *eventHub) publish(encounterID int, msg string) {
 // same way as apiCharactersHandler: logged-in callers must own or be a shared-edit
 // member of the encounter, while logged-out callers keep the lenient read behavior.
 func apiEncounterEventsHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	encounterID, err := strconv.Atoi(r.URL.Query().Get("encounter_id"))
 	if err != nil || encounterID <= 0 {
 		writeJSONError(w, http.StatusBadRequest, "Invalid encounter id")

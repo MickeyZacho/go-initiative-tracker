@@ -15,10 +15,6 @@ const (
 )
 
 func apiNpcTemplatesHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	// GET /npcs/templates?q=&type=&size=&min_cr=&max_cr=&source=&sort=&limit=&offset=
 	// All optional; one page of results, app-made templates first.
 	qs := r.URL.Query()
@@ -65,10 +61,6 @@ func apiNpcTemplatesHandler(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/npcs/templates/save
 func apiSaveNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	var nt dao.NpcTemplate
 	if err := json.NewDecoder(r.Body).Decode(&nt); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
@@ -114,10 +106,6 @@ func apiSaveNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/npcs/templates/delete
 func apiDeleteNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	var req struct {
 		ID int `json:"id"`
 	}
@@ -144,10 +132,6 @@ func apiDeleteNpcTemplateHandler(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/npcs/templates/create-character
 func apiCreateCharacterFromTemplateHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	var req struct {
 		TemplateID  int `json:"npc_template_id"`
 		EncounterID int `json:"encounter_id"`
@@ -207,10 +191,6 @@ func parseOptFloat(s string) *float64 {
 
 // GET /npcs/templates/facets: distinct creature types and sizes, for filters.
 func apiNpcTemplateFacetsHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	facets, err := npcTemplateDAO.Facets()
 	if err != nil {
 		fmt.Println(err)

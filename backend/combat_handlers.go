@@ -25,11 +25,6 @@ func encounterIDFromRequest(r *http.Request) (int, error) {
 
 func apiStartCombatHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
-
 	encounterID, err := encounterIDFromRequest(r)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
@@ -57,11 +52,6 @@ func apiStartCombatHandler(w http.ResponseWriter, r *http.Request) {
 
 func apiSetActiveHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
-
 	var req struct {
 		EncounterID int `json:"encounter_id"`
 		CharacterID int `json:"character_id"`
@@ -98,11 +88,6 @@ func apiSetActiveHandler(w http.ResponseWriter, r *http.Request) {
 // its own when a creature's turn begins, so this only covers the manual toggle.
 func apiSetReactionHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
-
 	var req struct {
 		EncounterID  int  `json:"encounter_id"`
 		CharacterID  int  `json:"character_id"`
@@ -144,11 +129,6 @@ func apiSetReactionHandler(w http.ResponseWriter, r *http.Request) {
 // POST /encounters/combat/visibility { encounter_id, character_id, hidden, reveal_round }
 func apiSetVisibilityHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
-
 	var req struct {
 		EncounterID int `json:"encounter_id"`
 		CharacterID int `json:"character_id"`
@@ -186,11 +166,6 @@ func apiSetVisibilityHandler(w http.ResponseWriter, r *http.Request) {
 
 func apiResetCombatHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
-
 	encounterID, err := encounterIDFromRequest(r)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
@@ -212,11 +187,6 @@ func apiResetCombatHandler(w http.ResponseWriter, r *http.Request) {
 
 func apiNextTurnHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
-
 	encounterID, err := encounterIDFromRequest(r)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
@@ -246,10 +216,6 @@ func apiNextTurnHandler(w http.ResponseWriter, r *http.Request) {
 // GET /encounters/combat/state?encounter_id=N
 func apiCombatStateHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	encounterID, err := strconv.Atoi(r.URL.Query().Get("encounter_id"))
 	if err != nil || encounterID <= 0 {
 		writeJSONError(w, http.StatusBadRequest, "Invalid encounter id")
@@ -271,10 +237,6 @@ func apiCombatStateHandler(w http.ResponseWriter, r *http.Request) {
 // rolls. POST /encounters/combat/roll-npc-initiative { encounter_id }
 func apiRollNpcInitiativeHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	encounterID, err := encounterIDFromRequest(r)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Invalid request payload")
@@ -299,10 +261,6 @@ func apiRollNpcInitiativeHandler(w http.ResponseWriter, r *http.Request) {
 // counters reset on their own once the character is healed above 0 HP.
 func apiSetDeathSavesHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "Invalid request method")
-		return
-	}
 	var req struct {
 		EncounterID int `json:"encounter_id"`
 		CharacterID int `json:"character_id"`
