@@ -101,8 +101,8 @@ func TestStartCombat_NoCharactersErrorsAndRollsBack(t *testing.T) {
 	mock.ExpectQuery(q(selectOrderedQ)).WithArgs(7).WillReturnRows(orderedRows())
 	mock.ExpectRollback()
 
-	if _, err := dao.StartCombat(7); err == nil {
-		t.Fatal("expected an error when the encounter has no characters")
+	if _, err := dao.StartCombat(7); !errors.Is(err, ErrNoCombatants) {
+		t.Fatalf("err = %v, want ErrNoCombatants", err)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Errorf("unmet sqlmock expectations: %v", err)
@@ -243,8 +243,8 @@ func TestAdvanceTurn_NoCharactersErrorsAndRollsBack(t *testing.T) {
 	mock.ExpectQuery(q(selectOrderedQ)).WithArgs(7).WillReturnRows(orderedRows())
 	mock.ExpectRollback()
 
-	if _, err := dao.AdvanceTurn(7); err == nil {
-		t.Fatal("expected an error when the encounter has no characters")
+	if _, err := dao.AdvanceTurn(7); !errors.Is(err, ErrNoCombatants) {
+		t.Fatalf("err = %v, want ErrNoCombatants", err)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Errorf("unmet sqlmock expectations: %v", err)

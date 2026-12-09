@@ -2,6 +2,7 @@ package dao
 
 import (
 	"database/sql"
+	"errors"
 
 	_ "github.com/lib/pq" // PostgreSQL driver
 )
@@ -37,18 +38,18 @@ func (dao UserDAO) GetUserByDiscordID(discordID string) (User, error) {
 	var user User
 	row := dao.db.QueryRow(`SELECT discord_id, username, discriminator, avatar FROM users WHERE discord_id = $1`, discordID)
 	err := row.Scan(&user.DiscordID, &user.Username, &user.Discriminator, &user.Avatar)
-	return user, err
+	return user, notFound(err)
 }
 
 // GetUserByUsername resolves a Discord username to a user row. Only users who
 // have logged into this app exist in the users table, so this returns
-// sql.ErrNoRows for anyone who has never signed in. Usernames are unique under
+// ErrNotFound for anyone who has never signed in. Usernames are unique under
 // Discord's new (discriminator-less) system.
 func (dao UserDAO) GetUserByUsername(username string) (User, error) {
 	var user User
 	row := dao.db.QueryRow(`SELECT discord_id, username, discriminator, avatar FROM users WHERE username = $1`, username)
 	err := row.Scan(&user.DiscordID, &user.Username, &user.Discriminator, &user.Avatar)
-	return user, err
+	return user, notFound(err)
 }
 
 // GetTheme returns the user's saved theme JSON, or nil when they have none
@@ -56,7 +57,7 @@ func (dao UserDAO) GetUserByUsername(username string) (User, error) {
 func (dao UserDAO) GetTheme(discordID string) ([]byte, error) {
 	var theme sql.NullString
 	err := dao.db.QueryRow(`SELECT theme FROM users WHERE discord_id = $1`, discordID).Scan(&theme)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
