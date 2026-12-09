@@ -44,7 +44,7 @@ import { useCombatState } from "../hooks/useCombatState";
 import { useEncounterEvents } from "../hooks/useEncounterEvents";
 import { apiGetArray, apiPost } from "../lib/http";
 import { useMe } from "../hooks/useMe";
-import { redactForPlayers } from "../lib/playerView";
+import { redactForPlayers, redactLedgerForPlayers } from "../lib/playerView";
 
 export interface Condition {
 	ID: number;
@@ -599,6 +599,11 @@ export const CharacterList: React.FC<CharacterListProps> = ({
 	const visibleCharacters = previewAsPlayer
 		? redactForPlayers(characters)
 		: characters;
+	// Members get an already-redacted log from the server; the DM's preview has
+	// to apply the same rules locally (drop hidden actors, zero NPC amounts).
+	const visibleLedger = previewAsPlayer
+		? redactLedgerForPlayers(ledgerEntries)
+		: ledgerEntries;
 	// Hidden combatants live in their own staging panel, not the turn order.
 	const inPlay = visibleCharacters.filter((c) => !c.Hidden);
 	const waiting = playerView ? [] : characters.filter((c) => c.Hidden);
@@ -984,14 +989,14 @@ export const CharacterList: React.FC<CharacterListProps> = ({
 				<AccordionSummary expandIcon={<ExpandMoreIcon />}>
 					<Typography fontWeight={600}>
 						Combat Log
-						{ledgerEntries.length > 0
-							? ` (${ledgerEntries.length})`
+						{visibleLedger.length > 0
+							? ` (${visibleLedger.length})`
 							: ""}
 					</Typography>
 				</AccordionSummary>
 				<AccordionDetails>
 					<CombatLog
-						ledgerEntries={ledgerEntries}
+						ledgerEntries={visibleLedger}
 						formatLogTime={formatLogTime}
 						characterNameByID={characterNameByID}
 					/>
