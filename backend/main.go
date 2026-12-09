@@ -56,6 +56,12 @@ var discordEndpoint = oauth2.Endpoint{
 var discordOAuthConfig *oauth2.Config
 var secureCookies bool
 
+// maxRequestBodyBytes caps every request body. The largest legitimate payload is
+// a character save or an NPC template (well under 100 KB), so 1 MiB leaves
+// headroom while stopping a client from making the server buffer an unbounded
+// body. Handlers see a *http.MaxBytesError from their decoder past this limit.
+const maxRequestBodyBytes = 1 << 20
+
 func initializeApp(db *sql.DB) {
 	characterDAO = dao.NewCharacterDAO(db)
 	encounterDAO = dao.NewEncounterDAO(db)
@@ -88,6 +94,12 @@ func loggingMiddleware(next http.Handler) http.Handler {
 		}
 
 		start := time.Now()
+		// Cap the body before any handler decodes it. Wrapping rather than
+		// rejecting here keeps one consistent "payload too large" path through
+		// the existing decoder error handling.
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+		}
 		defer func() {
 			if err := recover(); err != nil {
 				log.Printf("Panic occurred: %v", err)
