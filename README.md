@@ -45,7 +45,8 @@ backend exposes a JSON API over PostgreSQL; a React 19 + Material UI frontend
 ```
 go-initiative-tracker/
   backend/                  # Go API server (module: go-initiative-tracker)
-    main.go                 #   bootstrap: config, DB, migrations, DAO wiring, server
+    main.go                 #   bootstrap: DB, migrations, config, server
+    server.go, config.go    #   server value (DAOs + config); env-derived config
     routes.go               #   route table (Go 1.22 method patterns)
     auth.go, session.go     #   Discord OAuth2, signed cookies, /me, /logout
     authz.go                #   owner/member checks, JSON error helper

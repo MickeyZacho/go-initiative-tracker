@@ -53,9 +53,10 @@ panic middleware (`loggingMiddleware`); `backend/routes.go` holds the route tabl
 handlers live in topic files (`*_handlers.go`, `auth.go`). Data access is isolated in
 `backend/dao/` — one file per table/concern, each exposing an **interface + impl +
 `NewXxxDAO(db)` constructor**. Handlers are methods on `server`
-(`backend/server.go`), which owns the DAO interfaces: `newServer(db)` is the only
-wiring point and `newRouter(server)` registers the methods, so there is no
-package-level DAO state. Combat ordering/turn logic lives in the DAO layer
+(`backend/server.go`), which owns the DAO interfaces and the deployment `config`
+(`backend/config.go`): `newServer(db, cfg)` is the only wiring point and
+`newRouter(server)` registers the methods, so there is no package-level DAO or
+configuration state. Combat ordering/turn logic lives in the DAO layer
 (`encounter_character_dao.go`: `StartCombat`, `AdvanceTurn`, `ResetCombat` run inside
 transactions, ordering by `initiative DESC, character_id ASC`).
 
@@ -109,11 +110,15 @@ behaviour changes; keep this file as the concise agent guide.
 ## Testing
 
 Backend tests use `httptest` for handlers and **go-sqlmock** for the DAO layer (no
-real DB). There is no global DAO wiring and no shared test database: each handler
-test builds its own `*server` over a fresh sqlmock with `newFullMock` (all DAOs on
-one connection, so ordered expectations line up) or `newTestServer` (handlers that
-reject before any query), then calls `srv.someHandler(rr, req)`. Each test owning
-its server is what would make `t.Parallel()` safe; no test opts in yet.
+real DB). There is no global DAO or configuration state: each handler test builds
+its own `*server` over a fresh sqlmock with `newFullMock` (all DAOs on one
+connection, so ordered expectations line up) or `newTestServer` (handlers that
+reject before any query), then calls `srv.someHandler(rr, req)`. Deployment config
+lives on the server (`server.cfg`, see `backend/config.go`); tests that need a
+different frontend URL, CORS list, OAuth client, cookie secret or build version
+copy `testConfig`, change that field and use `newTestServerWithConfig`. Handler
+tests (and almost all DAO tests) opt into `t.Parallel()`; only the DAO tests that
+swap the `RollD20` / `pickIndex` seams stay sequential.
 Frontend unit tests use vitest (`npm test`); the frontend CI gate is lint +
 `tsc -b` + `npm run test` + build.
 
