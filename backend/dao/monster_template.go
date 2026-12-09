@@ -205,7 +205,8 @@ func (dao *npcTemplateDAOImpl) Facets() (TemplateFacets, error) {
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 func (dao *npcTemplateDAOImpl) GetByID(id int) (NpcTemplate, error) {
-	return scanTemplate(dao.db.QueryRow(`SELECT `+npcTemplateColumns+` FROM npc_templates WHERE id = $1`, id))
+	t, err := scanTemplate(dao.db.QueryRow(`SELECT `+npcTemplateColumns+` FROM npc_templates WHERE id = $1`, id))
+	return t, notFound(err)
 }
 
 // parseStatBlock parses a Postgres composite type stat_block string like (8,14,10,10,8,8)

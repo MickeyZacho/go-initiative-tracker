@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"go-initiative-tracker/dao"
@@ -90,7 +89,7 @@ func apiSendFriendRequestHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	target, err := userDAO.GetUserByUsername(username)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, dao.ErrNotFound) {
 			writeJSONError(w, http.StatusNotFound, "No user with that username has signed in to this app")
 			return
 		}

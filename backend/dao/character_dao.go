@@ -109,7 +109,7 @@ func (dao *characterDAOImpl) GetCharacterByID(id int) (Character, error) {
 	var c Character
 	err := dao.db.QueryRow("SELECT id, name, armor_class, to_hit_modifier, max_hp, max_hp AS current_hp, 0 AS initiative, false AS is_active, COALESCE(owner_id, ''), type, npc_template_id FROM characters WHERE id = $1", id).Scan(&c.ID, &c.Name, &c.ArmorClass, &c.ToHitModifier, &c.MaxHP, &c.CurrentHP, &c.Initiative, &c.IsActive, &c.OwnerID, &c.Type, &c.NpcTemplateID)
 	if err != nil {
-		return c, err
+		return c, notFound(err)
 	}
 	return c, nil
 }

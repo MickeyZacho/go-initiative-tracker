@@ -78,7 +78,7 @@ func (dao *encounterCharacterDAOImpl) GetByEncounterAndCharacter(encounterID, ch
 		"SELECT encounter_id, character_id, initiative, current_hp, is_active, reaction_used, temp_hp, death_save_successes, death_save_failures FROM encounter_characters WHERE encounter_id = $1 AND character_id = $2",
 		encounterID, characterID,
 	).Scan(&ec.EncounterID, &ec.CharacterID, &ec.Initiative, &ec.CurrentHP, &ec.IsActive, &ec.ReactionUsed, &ec.TempHP, &ec.DeathSaveSuccesses, &ec.DeathSaveFailures)
-	return ec, err
+	return ec, notFound(err)
 }
 
 func (dao *encounterCharacterDAOImpl) Update(enc EncounterCharacter) error {
@@ -165,7 +165,7 @@ func (dao *encounterCharacterDAOImpl) ResetCombat(encounterID int) error {
 func (dao *encounterCharacterDAOImpl) GetRound(encounterID int) (int, error) {
 	var round int
 	err := dao.db.QueryRow("SELECT round FROM encounters WHERE id = $1", encounterID).Scan(&round)
-	return round, err
+	return round, notFound(err)
 }
 
 // SetActiveCharacter makes a single character the active turn holder, clearing
@@ -197,7 +197,7 @@ func (dao *encounterCharacterDAOImpl) SetActiveCharacter(encounterID, characterI
 		return err
 	}
 	if affected == 0 {
-		return fmt.Errorf("character not in encounter")
+		return ErrNotInEncounter
 	}
 
 	return tx.Commit()
@@ -220,7 +220,7 @@ func (dao *encounterCharacterDAOImpl) SetReactionUsed(encounterID, characterID i
 		return err
 	}
 	if affected == 0 {
-		return fmt.Errorf("character not in encounter")
+		return ErrNotInEncounter
 	}
 	return nil
 }
@@ -403,7 +403,7 @@ func loadTurnOrder(tx *sql.Tx, encounterID int) ([]turnSlot, error) {
 		return nil, err
 	}
 	if len(order) == 0 {
-		return nil, fmt.Errorf("no characters in encounter")
+		return nil, ErrNoCombatants
 	}
 	return order, nil
 }
@@ -437,7 +437,7 @@ func (dao *encounterCharacterDAOImpl) SetDeathSaves(encounterID, characterID, su
 		return err
 	}
 	if affected == 0 {
-		return fmt.Errorf("character not in encounter")
+		return ErrNotInEncounter
 	}
 	return nil
 }
@@ -479,9 +479,6 @@ func (dao *encounterCharacterDAOImpl) SetVisibility(encounterID, characterID int
 	}
 	return tx.Commit()
 }
-
-// ErrNotInEncounter reports a character id that isn't a (matching) combatant.
-var ErrNotInEncounter = fmt.Errorf("character not in encounter")
 
 // revealCombatants brings hidden combatants matching cond (which may reference
 // $2 = arg) into the fight. One with no initiative set (NULL or 0) rolls

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"go-initiative-tracker/dao"
 	"log"
 	"net/http"
@@ -212,7 +213,12 @@ func saveCharacterHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			existing, err := characterDAO.GetCharacterByID(char.ID)
 			if err != nil {
-				writeJSONError(w, http.StatusNotFound, "Character not found in this encounter")
+				if errors.Is(err, dao.ErrNotFound) {
+					writeJSONError(w, http.StatusNotFound, "Character not found in this encounter")
+					return
+				}
+				log.Printf("Error loading character: %v", err)
+				writeJSONError(w, http.StatusInternalServerError, "Failed to load character")
 				return
 			}
 			if existing.Type == "npc" {
@@ -362,7 +368,7 @@ func addCharacterToEncounterHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	err = encounterDAO.AddCharacterToEncounter(encounterID, req.CharacterID, staging)
 	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "duplicate key") {
+		if errors.Is(err, dao.ErrDuplicate) {
 			writeJSONError(w, http.StatusConflict, "Character is already in this encounter")
 			return
 		}

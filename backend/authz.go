@@ -1,9 +1,9 @@
 package main
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
+	"go-initiative-tracker/dao"
 	"net/http"
 )
 
@@ -23,7 +23,7 @@ func writeJSONError(w http.ResponseWriter, status int, message string) {
 func requireEncounterOwner(w http.ResponseWriter, r *http.Request, encounterID int) bool {
 	enc, err := encounterDAO.GetByID(encounterID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, dao.ErrNotFound) {
 			writeJSONError(w, http.StatusNotFound, "Encounter not found")
 			return false
 		}
@@ -57,7 +57,7 @@ const (
 func resolveEncounterRole(w http.ResponseWriter, r *http.Request, encounterID int) (encounterRole, bool) {
 	enc, err := encounterDAO.GetByID(encounterID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, dao.ErrNotFound) {
 			writeJSONError(w, http.StatusNotFound, "Encounter not found")
 			return roleNone, false
 		}

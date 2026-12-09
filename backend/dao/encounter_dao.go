@@ -104,7 +104,7 @@ func (dao *encounterDAOImpl) DeleteEncounterByOwner(id int, ownerID string) (boo
 
 func (dao *encounterDAOImpl) AddCharacterToEncounter(encounterID, characterID int, staging Staging) error {
 	_, err := dao.db.Exec("INSERT INTO encounter_characters (encounter_id, character_id, hidden, reveal_round) VALUES ($1, $2, $3, $4)", encounterID, characterID, staging.Hidden, staging.RevealRound)
-	return err
+	return duplicateKey(err)
 }
 
 func (dao *encounterDAOImpl) RemoveCharacterFromEncounter(encounterID, characterID int) error {
@@ -115,7 +115,7 @@ func (dao *encounterDAOImpl) RemoveCharacterFromEncounter(encounterID, character
 func (dao *encounterDAOImpl) GetByID(id int) (Encounter, error) {
 	var e Encounter
 	err := dao.db.QueryRow("SELECT id, name, COALESCE(owner_id, ''), COALESCE(description, '') FROM encounters WHERE id = $1", id).Scan(&e.ID, &e.Name, &e.OwnerID, &e.Description)
-	return e, err
+	return e, notFound(err)
 }
 
 // Get all encounters for a given Discord user

@@ -7,7 +7,6 @@ import (
 	"go-initiative-tracker/dao"
 	"net/http"
 	"strconv"
-	"strings"
 )
 
 func encounterIDFromRequest(r *http.Request) (int, error) {
@@ -37,7 +36,7 @@ func apiStartCombatHandler(w http.ResponseWriter, r *http.Request) {
 
 	activeCharacterID, err := encounterCharacterDAO.StartCombat(encounterID)
 	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "no characters") {
+		if errors.Is(err, dao.ErrNoCombatants) {
 			writeJSONError(w, http.StatusBadRequest, "Encounter has no characters")
 			return
 		}
@@ -70,7 +69,7 @@ func apiSetActiveHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := encounterCharacterDAO.SetActiveCharacter(req.EncounterID, req.CharacterID); err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "not in encounter") {
+		if errors.Is(err, dao.ErrNotInEncounter) {
 			writeJSONError(w, http.StatusNotFound, "Character not in encounter")
 			return
 		}
@@ -106,7 +105,7 @@ func apiSetReactionHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := encounterCharacterDAO.SetReactionUsed(req.EncounterID, req.CharacterID, req.ReactionUsed); err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "not in encounter") {
+		if errors.Is(err, dao.ErrNotInEncounter) {
 			writeJSONError(w, http.StatusNotFound, "Character not in encounter")
 			return
 		}
@@ -198,7 +197,7 @@ func apiNextTurnHandler(w http.ResponseWriter, r *http.Request) {
 
 	activeCharacterID, err := encounterCharacterDAO.AdvanceTurn(encounterID)
 	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "no characters") {
+		if errors.Is(err, dao.ErrNoCombatants) {
 			writeJSONError(w, http.StatusBadRequest, "Encounter has no characters")
 			return
 		}
@@ -284,11 +283,15 @@ func apiSetDeathSavesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	prev, err := encounterCharacterDAO.GetByEncounterAndCharacter(req.EncounterID, req.CharacterID)
 	if err != nil {
-		writeJSONError(w, http.StatusNotFound, "Character not in encounter")
+		if errors.Is(err, dao.ErrNotFound) {
+			writeJSONError(w, http.StatusNotFound, "Character not in encounter")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, "Failed to load death saves")
 		return
 	}
 	if err := encounterCharacterDAO.SetDeathSaves(req.EncounterID, req.CharacterID, req.Successes, req.Failures); err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "not in encounter") {
+		if errors.Is(err, dao.ErrNotInEncounter) {
 			writeJSONError(w, http.StatusNotFound, "Character not in encounter")
 			return
 		}

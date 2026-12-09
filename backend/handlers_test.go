@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"go-initiative-tracker/dao"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/lib/pq"
 	"golang.org/x/oauth2"
 )
 
@@ -475,6 +477,27 @@ func TestNextTurnAllowsOwner(t *testing.T) {
 	assertMet(t, m)
 }
 
+func TestStartCombatEmptyEncounterIs400(t *testing.T) {
+	m, restore := newEncounterMock(t)
+	defer restore()
+	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
+		WillReturnRows(encounterRow(1, "dm1"))
+	m.ExpectBegin()
+	// Nothing is scheduled to arrive, and the turn order comes back empty.
+	m.ExpectQuery("SELECT ec.character_id, COALESCE").WithArgs(1, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"character_id", "initiative", "dexterity"}))
+	m.ExpectQuery("SELECT ec.character_id, c.type").WithArgs(1).
+		WillReturnRows(sqlmock.NewRows([]string{"character_id", "type", "current_hp"}))
+	m.ExpectRollback()
+
+	rr, req := postJSON("/encounters/combat/start", `{"encounter_id":1}`)
+	authed(req, "dm1")
+	apiStartCombatHandler(rr, req)
+
+	assertStatus(t, rr, http.StatusBadRequest)
+	assertMet(t, m)
+}
+
 func TestResetCombatAllowsOwner(t *testing.T) {
 	m, restore := newEncounterMock(t)
 	defer restore()
@@ -632,13 +655,31 @@ func TestAddCharacterDuplicateConflict(t *testing.T) {
 	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
 		WillReturnRows(encounterRow(1, "dm1"))
 	m.ExpectExec("INSERT INTO encounter_characters").WithArgs(1, 5, false, nil).
-		WillReturnError(errString("duplicate key value violates unique constraint"))
+		WillReturnError(&pq.Error{Code: "23505", Message: "duplicate key value violates unique constraint"})
 
 	rr, req := postJSON("/add-character-to-encounter", `{"encounter_id":1,"character_id":5}`)
 	authed(req, "dm1")
 	addCharacterToEncounterHandler(rr, req)
 
 	assertStatus(t, rr, http.StatusConflict)
+	assertMet(t, m)
+}
+
+// A database failure that is not a unique violation must not masquerade as a
+// conflict; the caller gets a 500.
+func TestAddCharacterDatabaseErrorIs500(t *testing.T) {
+	m, restore := newFullMock(t)
+	defer restore()
+	m.ExpectQuery("FROM encounters WHERE id").WithArgs(1).
+		WillReturnRows(encounterRow(1, "dm1"))
+	m.ExpectExec("INSERT INTO encounter_characters").WithArgs(1, 5, false, nil).
+		WillReturnError(errors.New("connection reset"))
+
+	rr, req := postJSON("/add-character-to-encounter", `{"encounter_id":1,"character_id":5}`)
+	authed(req, "dm1")
+	addCharacterToEncounterHandler(rr, req)
+
+	assertStatus(t, rr, http.StatusInternalServerError)
 	assertMet(t, m)
 }
 
@@ -1359,12 +1400,6 @@ func TestEncounterEventsRejectsBadEncounterID(t *testing.T) {
 	apiEncounterEventsHandler(rr, req)
 	assertStatus(t, rr, http.StatusBadRequest)
 }
-
-// errString is a tiny error type so tests can simulate driver errors whose
-// message the handler inspects (e.g. the unique-violation path).
-type errString string
-
-func (e errString) Error() string { return string(e) }
 
 // --- Hidden combatants -------------------------------------------------------
 

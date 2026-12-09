@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"go-initiative-tracker/dao"
 	"net/http"
@@ -172,6 +173,10 @@ func apiCreateCharacterFromTemplateHandler(w http.ResponseWriter, r *http.Reques
 
 	characters, err := npcTemplateDAO.AddCharactersToEncounterFromTemplate(req.TemplateID, req.EncounterID, req.Count, staging, req.GenerateNames)
 	if err != nil {
+		if errors.Is(err, dao.ErrNotFound) {
+			writeJSONError(w, http.StatusNotFound, "NPC template not found")
+			return
+		}
 		writeJSONError(w, http.StatusInternalServerError, "Failed to create character from template")
 		return
 	}
